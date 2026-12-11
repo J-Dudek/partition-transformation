@@ -1,0 +1,89 @@
+package fr.byj6n.partitions.member;
+
+import fr.byj6n.partitions.common.ApiException;
+import java.time.Clock;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@Transactional(readOnly = true)
+public class MemberService {
+
+    static final String NOT_FOUND = "Ce membre n'existe pas.";
+    public static final String ALREADY_MEMBER = "Cette personne est déjà membre.";
+    static final String SELF_UPDATE = "Vous ne pouvez pas modifier votre propre compte.";
+
+    private final MemberRepository members;
+    private final MemberSessions sessions;
+    private final Clock clock;
+
+    MemberService(MemberRepository members, MemberSessions sessions, Clock clock) {
+        this.members = members;
+        this.sessions = sessions;
+        this.clock = clock;
+    }
+
+    /** Membre actif portant cette adresse (déjà normalisée). */
+    public Optional<MemberIdentity> findActive(String email) {
+        return members.findByEmailAndActiveTrue(email).map(MemberIdentity::from);
+    }
+
+    public boolean exists(String email) {
+        return members.existsByEmail(email);
+    }
+
+    public List<MemberDto> list() {
+        return members.findAllByOrderByDisplayNameAsc().stream()
+                .map(MemberDto::from)
+                .toList();
+    }
+
+    public MemberDto get(UUID id) {
+        return MemberDto.from(find(id));
+    }
+
+    @Transactional
+    public MemberIdentity create(String email, String displayName, Role role) {
+        if (members.existsByEmail(email)) {
+            throw ApiException.conflict(ALREADY_MEMBER);
+        }
+        Member member = members.saveAndFlush(new Member(email, displayName, role, clock.instant()));
+        return MemberIdentity.from(member);
+    }
+
+    @Transactional
+    public MemberDto recordLogin(UUID id) {
+        Member member = find(id);
+        member.recordLogin(clock.instant());
+        return MemberDto.from(member);
+    }
+
+    /** Un changement de rôle ou une désactivation ferme les sessions ouvertes du membre. */
+    @Transactional
+    public MemberDto update(MemberIdentity actor, UUID id, UpdateMemberRequest request) {
+        if (actor.id().equals(id)) {
+            throw ApiException.forbidden(SELF_UPDATE);
+        }
+        Member member = find(id);
+        boolean changed = false;
+        if (request.role() != null && request.role() != member.getRole()) {
+            member.changeRole(request.role());
+            changed = true;
+        }
+        if (request.active() != null && request.active() != member.isActive()) {
+            member.changeActive(request.active());
+            changed = true;
+        }
+        if (changed) {
+            sessions.closeAll(member.getEmail());
+        }
+        return MemberDto.from(member);
+    }
+
+    private Member find(UUID id) {
+        return members.findById(id).orElseThrow(() -> ApiException.notFound(NOT_FOUND));
+    }
+}

@@ -1,0 +1,143 @@
+"""Paramètres métier du pipeline, centralisés ici et nulle part ailleurs."""
+
+import dataclasses
+from dataclasses import dataclass, field
+from enum import StrEnum
+from typing import Self
+
+MM_PER_INCH = 25.4
+PT_PER_INCH = 72.0
+
+
+def mm_to_pt(mm: float) -> float:
+    return mm * PT_PER_INCH / MM_PER_INCH
+
+
+class Orientation(StrEnum):
+    """Sens de la page. Chaque partie est gravée dans les deux : le musicien choisit le sien."""
+
+    PORTRAIT = "portrait"
+    LANDSCAPE = "landscape"
+
+
+@dataclass(frozen=True)
+class PageFormat:
+    name: str
+    width_mm: float
+    height_mm: float
+
+    def oriented(self, orientation: Orientation) -> Self:
+        """Le même format, petit côté en largeur (portrait) ou en hauteur (paysage)."""
+        short, long = sorted((self.width_mm, self.height_mm))
+        if orientation is Orientation.PORTRAIT:
+            return dataclasses.replace(self, width_mm=short, height_mm=long)
+        return dataclasses.replace(self, width_mm=long, height_mm=short)
+
+    @property
+    def width_pt(self) -> float:
+        return mm_to_pt(self.width_mm)
+
+    @property
+    def height_pt(self) -> float:
+        return mm_to_pt(self.height_mm)
+
+
+A5 = PageFormat("A5", 148.0, 210.0)
+
+
+@dataclass(frozen=True)
+class Margins:
+    top_mm: float
+    bottom_mm: float
+    left_mm: float
+    right_mm: float
+
+
+@dataclass(frozen=True)
+class PipelineConfig:
+    # Page et gravure
+    page: PageFormat = A5
+    margins: Margins = field(default_factory=lambda: Margins(5.0, 6.0, 6.0, 6.0))
+    header_height_mm: float = 9.0  # une ligne : titre, compositeur, instrument et pupitre
+    min_staff_height_mm: float = 6.0
+    max_staff_height_mm: float = 9.0
+    layout_precision_mm: float = 0.05
+
+    # Réglages de mise en page laissés au musicien (« Ajuster la mise en page »)
+    manual_min_staff_height_mm: float = 5.0
+    manual_max_staff_height_mm: float = 9.6  # `unit` 12, le maximum de Verovio
+    default_system_spacing: int = 4  # demi-interlignes entre deux lignes, défaut de Verovio
+    max_system_spacing: int = 24
+    max_measures_per_system: int = 12
+
+    # Entrée
+    raster_dpi: int = 300
+    max_pages: int = 20
+    max_image_pixels: int = 80_000_000
+
+    # Reconnaissance (Audiveris)
+    omr_min_interline_px: int = 16
+    omr_target_interline_px: int = 22
+    omr_max_interline_px: int = 40
+    audiveris_command: tuple[str, ...] = ("audiveris",)
+    omr_timeout_s: float = 600.0
+
+    # Contrôle
+    max_invalid_measure_ratio: float = 0.25
+
+    def __post_init__(self) -> None:
+        checks = {
+            "hauteur de portée minimale positive": self.min_staff_height_mm > 0,
+            "hauteur de portée minimale ≤ maximale": (
+                self.min_staff_height_mm <= self.max_staff_height_mm
+            ),
+            "résolution d'au moins 150 dpi": self.raster_dpi >= 150,
+            "au moins une page acceptée": self.max_pages >= 1,
+            "interlignes Audiveris ordonnés": (
+                0
+                < self.omr_min_interline_px
+                <= self.omr_target_interline_px
+                <= self.omr_max_interline_px
+            ),
+            "en-tête de hauteur positive": self.header_height_mm >= 0,
+            "précision de mise en page positive": self.layout_precision_mm > 0,
+            "hauteurs de portée manuelles positives et ordonnées": (
+                0 < self.manual_min_staff_height_mm <= self.manual_max_staff_height_mm
+            ),
+            "espacement par défaut entre 0 et le maximum": (
+                0 <= self.default_system_spacing <= self.max_system_spacing
+            ),
+            "au moins une mesure par ligne": self.max_measures_per_system >= 1,
+            "zone de musique non vide dans les deux sens": all(
+                min(self._music_size_mm(self.page.oriented(orientation))) > 0
+                for orientation in Orientation
+            ),
+        }
+        failed = [name for name, ok in checks.items() if not ok]
+        if failed:
+            raise ValueError(f"configuration invalide : {', '.join(failed)}")
+
+    def oriented(self, orientation: Orientation) -> Self:
+        """La même configuration, page dans le sens demandé."""
+        return dataclasses.replace(self, page=self.page.oriented(orientation))
+
+    @property
+    def music_width_mm(self) -> float:
+        return self._music_size_mm(self.page)[0]
+
+    @property
+    def music_top_mm(self) -> float:
+        return self.margins.top_mm + self.header_height_mm
+
+    @property
+    def music_height_mm(self) -> float:
+        return self._music_size_mm(self.page)[1]
+
+    def _music_size_mm(self, page: PageFormat) -> tuple[float, float]:
+        """Largeur et hauteur de la zone de musique : page moins marges et en-tête."""
+        width = page.width_mm - self.margins.left_mm - self.margins.right_mm
+        height = page.height_mm - self.music_top_mm - self.margins.bottom_mm
+        return width, height
+
+
+DEFAULT_CONFIG = PipelineConfig()

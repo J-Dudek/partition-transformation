@@ -1,0 +1,22 @@
+.idea/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Java
+target/
+
+# Node
+node_modules/
+dist/
+.angular/
+
+# Déploiement
+docker/.env
+docker/volumes/

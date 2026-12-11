@@ -1,0 +1,70 @@
+import { Routes } from '@angular/router';
+import { adminGuard, guestGuard, memberGuard } from './core/auth.guard';
+
+export const routes: Routes = [
+  { path: '', pathMatch: 'full', redirectTo: 'catalogue' },
+  {
+    path: 'connexion',
+    title: 'Connexion · Partitions',
+    canActivate: [guestGuard],
+    loadComponent: () => import('./pages/login.page').then((m) => m.LoginPage),
+  },
+  {
+    path: 'invitation',
+    title: 'Invitation · Partitions',
+    loadComponent: () => import('./pages/invitation.page').then((m) => m.InvitationPage),
+  },
+  {
+    path: 'essai',
+    title: 'Essai sans compte · Partitions',
+    data: { trial: true },
+    loadComponent: () => import('./pages/submit.page').then((m) => m.SubmitPage),
+  },
+  {
+    path: 'essai/:token',
+    title: 'Essai sans compte · Partitions',
+    loadComponent: () => import('./pages/trial.page').then((m) => m.TrialPage),
+  },
+  {
+    path: '',
+    canActivateChild: [memberGuard],
+    children: [
+      {
+        path: 'catalogue',
+        title: 'Catalogue · Partitions',
+        loadComponent: () => import('./pages/catalogue.page').then((m) => m.CataloguePage),
+      },
+      {
+        path: 'catalogue/:id',
+        title: 'Morceau · Partitions',
+        loadComponent: () => import('./pages/piece.page').then((m) => m.PiecePage),
+      },
+      {
+        path: 'depots',
+        title: 'Dépôts · Partitions',
+        loadComponent: () => import('./pages/jobs.page').then((m) => m.JobsPage),
+      },
+      {
+        path: 'depots/nouveau',
+        title: 'Nouveau dépôt · Partitions',
+        loadComponent: () => import('./pages/submit.page').then((m) => m.SubmitPage),
+      },
+      {
+        path: 'depots/:id',
+        title: 'Dépôt · Partitions',
+        loadComponent: () => import('./pages/job.page').then((m) => m.JobPage),
+      },
+      {
+        path: 'admin',
+        title: 'Administration · Partitions',
+        canActivate: [adminGuard],
+        loadComponent: () => import('./pages/admin.page').then((m) => m.AdminPage),
+      },
+    ],
+  },
+  {
+    path: '**',
+    title: 'Page introuvable · Partitions',
+    loadComponent: () => import('./pages/not-found.page').then((m) => m.NotFoundPage),
+  },
+];

@@ -1,0 +1,64 @@
+[project]
+name = "partition-worker"
+version = "0.1.0"
+description = "Pipeline de traitement des partitions : reconnaissance, contrôle et regravure en A5"
+readme = "README.md"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "cairosvg>=2.9.1",
+    "music21>=9.1",
+    "numpy>=2.1",
+    "opencv-python-headless>=4.10",
+    "pillow>=11.0",
+    "psycopg[binary]>=3.2",
+    "pymupdf>=1.25",
+    "verovio>=4.5",
+]
+
+[dependency-groups]
+dev = [
+    "pyright>=1.1.390",
+    "pytest>=8.3",
+    "pytest-cov>=6.0",
+    "ruff>=0.8",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["pipeline", "jobs"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["-m", "not integration", "--strict-markers"]
+markers = ["integration: nécessite un Audiveris réel (conteneur docker)"]
+filterwarnings = ["error", "ignore::DeprecationWarning:music21.*"]
+
+[tool.coverage.run]
+source = ["pipeline", "jobs"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError", "@overload"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "RUF", "PT", "N", "C4", "PTH", "RET", "PL"]
+ignore = ["PLR0913", "PLR2004", "RUF001", "RUF002", "RUF003"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["PLR0915"]
+
+[tool.pyright]
+pythonVersion = "3.13"
+typeCheckingMode = "strict"
+include = ["pipeline", "jobs", "tests"]
+venvPath = "."
+venv = ".venv"

@@ -1,0 +1,244 @@
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { engravingRules, job, result } from '../../testing/fixtures';
+import { AUTOMATIC_LAYOUT } from '../core/api.models';
+import { EngravingRulesService } from '../core/engraving-rules.service';
+import { JobsService } from '../core/jobs.service';
+import { POLL_INTERVAL } from '../core/poller';
+import { PDF_INLINE } from '../shared/pdf-inline';
+import { SCORE_ENGINE } from '../shared/verovio';
+import { JobPage } from './job.page';
+
+describe('JobPage', () => {
+  const musicXml = vi.fn();
+  const service = {
+    get: vi.fn(),
+    publish: vi.fn(),
+    delete: vi.fn(),
+    engrave: vi.fn(),
+    files: vi.fn((id: string) => ({
+      pdfUrl: (orientation: string) => `/api/jobs/${id}/pdf?orientation=${orientation}`,
+      musicXmlUrl: `/api/jobs/${id}/musicxml`,
+      musicXml,
+    })),
+  };
+
+  async function open() {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: JobsService, useValue: service },
+        {
+          provide: EngravingRulesService,
+          useValue: { get: () => Promise.resolve(engravingRules()) },
+        },
+        { provide: SCORE_ENGINE, useValue: () => new Promise(() => undefined) },
+        { provide: POLL_INTERVAL, useValue: 5 },
+        { provide: PDF_INLINE, useValue: false },
+      ],
+    });
+    const fixture = TestBed.createComponent(JobPage);
+    fixture.componentRef.setInput('id', 'job-1');
+    await fixture.whenStable();
+    return { fixture, element: fixture.nativeElement as HTMLElement };
+  }
+
+  beforeEach(() => {
+    service.get.mockReset();
+    service.publish.mockReset().mockResolvedValue({ id: 'part-1' });
+    musicXml.mockReset().mockResolvedValue('<score-partwise/>');
+    service.delete.mockReset().mockResolvedValue(null);
+    service.engrave.mockReset();
+  });
+
+  it("suit le traitement jusqu'au résultat", async () => {
+    service.get
+      .mockResolvedValueOnce(job({ status: 'PENDING' }))
+      .mockResolvedValueOnce(job({ status: 'RUNNING' }))
+      .mockResolvedValue(
+        job({ status: 'SUCCEEDED', result: result(), finishedAt: '2026-12-11T20:00:08Z' }),
+      );
+    const { fixture, element } = await open();
+    expect(element.textContent).toContain('En file d’attente');
+
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(element.textContent).toContain('Trompette Sib 2');
+    });
+    expect(element.textContent).toContain('traitée en 8 s');
+
+    // terminé : plus aucun appel
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(service.get).toHaveBeenCalledTimes(3);
+  });
+
+  it("montre le message d'échec", async () => {
+    service.get.mockResolvedValue(
+      job({ status: 'FAILED', errorMessage: 'Aucune portée trouvée sur la page.' }),
+    );
+    const { element } = await open();
+    expect(element.textContent).toContain('Aucune portée trouvée sur la page.');
+  });
+
+  it('publie un résultat sans anomalie', async () => {
+    service.get.mockResolvedValue(job({ status: 'SUCCEEDED', result: result() }));
+    const { fixture, element } = await open();
+    const publish = [...element.querySelectorAll('button')].find((button) =>
+      button.textContent?.includes('Publier'),
+    )!;
+    publish.click();
+    await fixture.whenStable();
+    expect(service.publish).toHaveBeenCalledWith('job-1');
+    expect(element.textContent).toContain('publiée au catalogue');
+  });
+
+  it('demande une relecture explicite quand le résultat est douteux', async () => {
+    service.get.mockResolvedValue(
+      job({
+        status: 'SUCCEEDED',
+        result: result({
+          needsReview: true,
+          issues: [
+            {
+              severity: 'erreur',
+              code: 'duree-mesure',
+              message: 'Mesure 4 trop longue',
+              measure: 4,
+              part: null,
+            },
+          ],
+        }),
+      }),
+    );
+    const { fixture, element } = await open();
+    expect(element.textContent).toContain('Reconnaissance à vérifier');
+    expect(element.textContent).toContain('Mesure 4 trop longue');
+
+    const publish = [...element.querySelectorAll('button')].find((button) =>
+      button.textContent?.includes('Publier'),
+    )!;
+    expect(publish.disabled).toBe(true);
+
+    const check = element.querySelector<HTMLInputElement>('input[name=checked]')!;
+    check.click();
+    await fixture.whenStable();
+    expect(publish.disabled).toBe(false);
+  });
+
+  it('présente la partie gravée en vertical et en horizontal', async () => {
+    service.get.mockResolvedValue(job({ status: 'SUCCEEDED', result: result() }));
+    const { fixture, element } = await open();
+
+    const facts = element.querySelector('dl.facts')!.textContent!;
+    expect(facts).toContain('A5 vertical');
+    expect(facts).toContain('1 page · portée 7,4 mm');
+    expect(facts).toContain('A5 horizontal');
+    expect(facts).toContain('2 pages · portée 6,8 mm');
+    const downloads = [...element.querySelectorAll<HTMLAnchorElement>('a[download]')].map((link) =>
+      link.getAttribute('href'),
+    );
+    expect(downloads).toContain('/api/jobs/job-1/pdf?orientation=portrait');
+    expect(downloads).toContain('/api/jobs/job-1/pdf?orientation=landscape');
+
+    const opened = () =>
+      [...element.querySelectorAll<HTMLAnchorElement>('a')]
+        .find((link) => link.textContent?.includes('Ouvrir le PDF'))!
+        .getAttribute('href');
+    expect(opened()).toBe('/api/jobs/job-1/pdf?orientation=portrait');
+    element.querySelector<HTMLInputElement>('input[value=landscape]')!.click();
+    await fixture.whenStable();
+    expect(opened()).toBe('/api/jobs/job-1/pdf?orientation=landscape');
+    expect(element.textContent).toContain('2 pages A5 horizontal');
+  });
+
+  it('supprime le dépôt après confirmation et revient à la liste', async () => {
+    service.get.mockResolvedValue(job({ status: 'FAILED', errorMessage: 'Illisible.' }));
+    const { fixture, element } = await open();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    const button = (text: string) =>
+      [...element.querySelectorAll('button')].find((b) => b.textContent?.trim() === text)!;
+
+    button('Supprimer ce dépôt').click();
+    await fixture.whenStable();
+    button('Confirmer la suppression').click();
+    await fixture.whenStable();
+
+    expect(service.delete).toHaveBeenCalledWith('job-1');
+    expect(navigate).toHaveBeenCalledWith('/depots');
+  });
+
+  it('ne propose pas de supprimer un dépôt publié', async () => {
+    service.get.mockResolvedValue(job({ status: 'SUCCEEDED', result: result(), partId: 'part-1' }));
+    const { element } = await open();
+    expect(element.textContent).not.toContain('Supprimer ce dépôt');
+  });
+
+  it('regrave la partie avec les réglages choisis puis suit la regravure', async () => {
+    const done = job({ status: 'SUCCEEDED', result: result() });
+    service.get.mockResolvedValue(done);
+    service.engrave.mockResolvedValue(
+      job({ status: 'PENDING', reengraving: true, result: result() }),
+    );
+    const { fixture, element } = await open();
+
+    button(element, 'Ajuster la mise en page').click();
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(element.querySelector('app-layout-editor button')).not.toBeNull();
+    });
+    expect(musicXml).toHaveBeenCalled();
+    service.get.mockResolvedValueOnce(
+      job({ status: 'RUNNING', reengraving: true, result: result() }),
+    );
+    button(element, 'Regraver les PDF').click();
+
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(element.textContent).toContain('Regravure avec vos réglages');
+    });
+    expect(service.engrave).toHaveBeenCalledWith('job-1', {
+      portrait: AUTOMATIC_LAYOUT,
+      landscape: AUTOMATIC_LAYOUT,
+    });
+    expect(element.querySelector('.j6n-stepper__step.is-current')?.textContent).toContain(
+      'Relecture',
+    );
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(element.textContent).toContain('Télécharger le PDF vertical');
+    });
+  });
+
+  it('signale l’échec de la dernière regravure, la mise en page précédente restant valable', async () => {
+    service.get.mockResolvedValue(
+      job({ status: 'SUCCEEDED', result: result(), errorMessage: 'Mise en page impossible.' }),
+    );
+    const { element } = await open();
+    expect(element.textContent).toContain('La dernière regravure a échoué');
+    expect(element.textContent).toContain('Mise en page impossible.');
+    expect(element.textContent).toContain('Télécharger le PDF vertical');
+  });
+
+  it('ne propose plus d’ajuster une partie publiée', async () => {
+    service.get.mockResolvedValue(job({ status: 'SUCCEEDED', result: result(), partId: 'part-1' }));
+    const { element } = await open();
+    expect(element.textContent).not.toContain('Ajuster la mise en page');
+  });
+
+  it('charge le MusicXML pour l’aperçu des notes', async () => {
+    service.get.mockResolvedValue(job({ status: 'SUCCEEDED', result: result() }));
+    const { fixture, element } = await open();
+    const radio = element.querySelector<HTMLInputElement>('input[value=apercu]')!;
+    radio.click();
+    await fixture.whenStable();
+    expect(service.files).toHaveBeenCalledWith('job-1');
+    expect(musicXml).toHaveBeenCalled();
+    expect(element.querySelector('app-score-preview')).not.toBeNull();
+  });
+
+  function button(element: HTMLElement, label: string): HTMLButtonElement {
+    return [...element.querySelectorAll('button')].find((candidate) =>
+      candidate.textContent?.includes(label),
+    )!;
+  }
+});

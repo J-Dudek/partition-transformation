@@ -1,0 +1,164 @@
+[
+  {
+    "key": "piccolo",
+    "name": "Piccolo",
+    "tonality": "Ut",
+    "transposable": true
+  },
+  {
+    "key": "flute",
+    "name": "Flûte",
+    "tonality": "Ut",
+    "transposable": true
+  },
+  {
+    "key": "hautbois",
+    "name": "Hautbois",
+    "tonality": "Ut",
+    "transposable": true
+  },
+  {
+    "key": "clarinette-sib",
+    "name": "Clarinette Sib",
+    "tonality": "Sib",
+    "transposable": true
+  },
+  {
+    "key": "clarinette-mib",
+    "name": "Clarinette Mib",
+    "tonality": "Mib",
+    "transposable": true
+  },
+  {
+    "key": "clarinette-basse",
+    "name": "Clarinette basse Sib",
+    "tonality": "Sib",
+    "transposable": true
+  },
+  {
+    "key": "saxophone-soprano",
+    "name": "Saxophone soprano Sib",
+    "tonality": "Sib",
+    "transposable": true
+  },
+  {
+    "key": "saxophone-alto",
+    "name": "Saxophone alto Mib",
+    "tonality": "Mib",
+    "transposable": true
+  },
+  {
+    "key": "saxophone-tenor",
+    "name": "Saxophone ténor Sib",
+    "tonality": "Sib",
+    "transposable": true
+  },
+  {
+    "key": "saxophone-baryton",
+    "name": "Saxophone baryton Mib",
+    "tonality": "Mib",
+    "transposable": true
+  },
+  {
+    "key": "trompette-sib",
+    "name": "Trompette Sib",
+    "tonality": "Sib",
+    "transposable": true
+  },
+  {
+    "key": "trompette-ut",
+    "name": "Trompette Ut",
+    "tonality": "Ut",
+    "transposable": true
+  },
+  {
+    "key": "cornet-sib",
+    "name": "Cornet Sib",
+    "tonality": "Sib",
+    "transposable": true
+  },
+  {
+    "key": "bugle-sib",
+    "name": "Bugle Sib",
+    "tonality": "Sib",
+    "transposable": true
+  },
+  {
+    "key": "clairon-sib",
+    "name": "Clairon Sib",
+    "tonality": "Sib",
+    "transposable": true
+  },
+  {
+    "key": "cor-fa",
+    "name": "Cor Fa",
+    "tonality": "Fa",
+    "transposable": true
+  },
+  {
+    "key": "cor-mib",
+    "name": "Cor Mib",
+    "tonality": "Mib",
+    "transposable": true
+  },
+  {
+    "key": "trombone",
+    "name": "Trombone",
+    "tonality": "Ut",
+    "transposable": true
+  },
+  {
+    "key": "trombone-sib",
+    "name": "Trombone Sib",
+    "tonality": "Sib",
+    "transposable": true
+  },
+  {
+    "key": "baryton-sib",
+    "name": "Baryton Sib",
+    "tonality": "Sib",
+    "transposable": true
+  },
+  {
+    "key": "euphonium",
+    "name": "Euphonium",
+    "tonality": "Ut",
+    "transposable": true
+  },
+  {
+    "key": "saxhorn-basse-sib",
+    "name": "Saxhorn basse Sib",
+    "tonality": "Sib",
+    "transposable": true
+  },
+  {
+    "key": "tuba",
+    "name": "Tuba",
+    "tonality": "Ut",
+    "transposable": true
+  },
+  {
+    "key": "soubassophone",
+    "name": "Soubassophone",
+    "tonality": "Ut",
+    "transposable": true
+  },
+  {
+    "key": "glockenspiel",
+    "name": "Glockenspiel",
+    "tonality": "Ut",
+    "transposable": true
+  },
+  {
+    "key": "xylophone",
+    "name": "Xylophone",
+    "tonality": "Ut",
+    "transposable": true
+  },
+  {
+    "key": "percussions",
+    "name": "Percussions",
+    "tonality": "Ut",
+    "transposable": false
+  }
+]

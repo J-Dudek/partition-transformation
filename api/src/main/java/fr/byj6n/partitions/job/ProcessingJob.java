@@ -1,0 +1,198 @@
+package fr.byj6n.partitions.job;
+
+import fr.byj6n.partitions.common.AssignedIdEntity;
+import fr.byj6n.partitions.storage.FileKind;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Table;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.hibernate.annotations.Immutable;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * Traitement d'un dépôt, par un membre ou lors d'un essai sans compte (V6__essai_public.sql). L'API
+ * ne fait qu'insérer la ligne, la remettre en file pour une regravure (V7__regravure.sql), ou la
+ * supprimer ; le worker la réclame et la fait évoluer (voir V1__file_des_traitements.sql) : l'entité
+ * est donc immuable et les colonnes du worker ne sont jamais écrites par l'API.
+ */
+@Entity
+@Immutable
+@Table(name = "processing_job")
+public class ProcessingJob extends AssignedIdEntity {
+
+    @Enumerated(EnumType.STRING)
+    private JobStatus status;
+
+    @Enumerated(EnumType.STRING)
+    private JobKind kind;
+
+    private String sourcePath;
+
+    private @Nullable String originalFilename;
+
+    private @Nullable String title;
+
+    private @Nullable String composer;
+
+    private @Nullable String arranger;
+
+    private @Nullable String instrument;
+
+    @JdbcTypeCode(SqlTypes.SMALLINT)
+    private @Nullable Integer pupitre;
+
+    private @Nullable String targetInstrument;
+
+    @JdbcTypeCode(SqlTypes.SMALLINT)
+    private int octaveShift;
+
+    /** Membre qui a déposé, ou rien pour un essai public. */
+    private @Nullable UUID submittedBy;
+
+    /** Empreinte du jeton secret d'un essai public ; rien pour le dépôt d'un membre. */
+    private byte @Nullable [] publicTokenHash;
+
+    private Instant createdAt;
+
+    @Column(insertable = false)
+    private @Nullable Instant finishedAt;
+
+    @Column(insertable = false)
+    private @Nullable String portraitPdfPath;
+
+    @Column(insertable = false)
+    private @Nullable String landscapePdfPath;
+
+    @Column(insertable = false)
+    private @Nullable String musicxmlPath;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(insertable = false)
+    private @Nullable String result;
+
+    @Column(insertable = false)
+    private @Nullable String errorMessage;
+
+    protected ProcessingJob() {}
+
+    private ProcessingJob(
+            UUID id,
+            String sourcePath,
+            @Nullable String originalFilename,
+            JobRequest request,
+            @Nullable UUID submittedBy,
+            byte @Nullable [] publicTokenHash,
+            Instant createdAt) {
+        super(id);
+        this.status = JobStatus.PENDING;
+        this.kind = JobKind.PROCESS;
+        this.sourcePath = sourcePath;
+        this.originalFilename = originalFilename;
+        this.title = request.title();
+        this.composer = request.composer();
+        this.arranger = request.arranger();
+        this.instrument = request.instrument();
+        this.pupitre = request.pupitre();
+        this.targetInstrument = request.targetInstrument();
+        this.octaveShift = request.octaveShift();
+        this.submittedBy = submittedBy;
+        this.publicTokenHash = publicTokenHash;
+        this.createdAt = createdAt;
+    }
+
+    /** Dépôt d'un membre. */
+    static ProcessingJob submitted(
+            UUID id,
+            String sourcePath,
+            @Nullable String originalFilename,
+            JobRequest request,
+            UUID member,
+            Instant at) {
+        return new ProcessingJob(id, sourcePath, originalFilename, request, member, null, at);
+    }
+
+    /** Essai sans compte, retrouvé par l'empreinte de son jeton secret. */
+    static ProcessingJob trial(
+            UUID id,
+            String sourcePath,
+            @Nullable String originalFilename,
+            JobRequest request,
+            byte[] tokenHash,
+            Instant at) {
+        return new ProcessingJob(id, sourcePath, originalFilename, request, null, tokenHash.clone(), at);
+    }
+
+    public JobStatus getStatus() {
+        return status;
+    }
+
+    public JobRequest getRequest() {
+        return new JobRequest(title, composer, arranger, instrument, pupitre, targetInstrument, octaveShift);
+    }
+
+    public @Nullable String getOriginalFilename() {
+        return originalFilename;
+    }
+
+    public @Nullable UUID getSubmittedBy() {
+        return submittedBy;
+    }
+
+    /** Regravure demandée et pas encore terminée. */
+    public boolean isReengraving() {
+        return kind == JobKind.ENGRAVE && (status == JobStatus.PENDING || status == JobStatus.RUNNING);
+    }
+
+    /** Essai sans compte : hors de portée des membres et du catalogue. */
+    public boolean isTrial() {
+        return submittedBy == null;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
+    public @Nullable Instant getFinishedAt() {
+        return finishedAt;
+    }
+
+    /** Dossier du volume où l'API range le fichier déposé. */
+    static String uploadFolder(UUID id) {
+        return "uploads/" + id;
+    }
+
+    /** Dossiers du volume propres à ce traitement : le dépôt et ce que le worker en a tiré. */
+    List<String> folders() {
+        // dossier des résultats : convention du worker (result_paths dans worker/jobs/storage.py)
+        return List.of(uploadFolder(getId()), "results/" + getId());
+    }
+
+    /** Chemin sur le volume d'un fichier produit par le worker. */
+    public String outputPath(FileKind kind) {
+        String path = switch (kind) {
+            case PORTRAIT_PDF -> portraitPdfPath;
+            case LANDSCAPE_PDF -> landscapePdfPath;
+            case MUSICXML -> musicxmlPath;
+        };
+        if (path == null) {
+            throw new IllegalStateException("traitement " + getId() + " sans fichier " + kind);
+        }
+        return path;
+    }
+
+    /** Résultat JSON écrit par le worker (voir {@link WorkerJson}). */
+    @Nullable
+    String getResult() {
+        return result;
+    }
+
+    public @Nullable String getErrorMessage() {
+        return errorMessage;
+    }
+}

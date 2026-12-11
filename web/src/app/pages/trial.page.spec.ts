@@ -1,0 +1,141 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { engravingRules, publicJob, result } from '../../testing/fixtures';
+import { AUTOMATIC_LAYOUT } from '../core/api.models';
+import { EngravingRulesService } from '../core/engraving-rules.service';
+import { POLL_INTERVAL } from '../core/poller';
+import { PublicJobsService } from '../core/public-jobs.service';
+import { PDF_INLINE } from '../shared/pdf-inline';
+import { SCORE_ENGINE } from '../shared/verovio';
+import { TrialPage } from './trial.page';
+
+describe('TrialPage', () => {
+  const service = {
+    get: vi.fn(),
+    engrave: vi.fn(),
+    files: (token: string) => ({
+      pdfUrl: (orientation: string) => `/api/public/jobs/${token}/pdf?orientation=${orientation}`,
+      musicXmlUrl: `/api/public/jobs/${token}/musicxml`,
+      musicXml: () => Promise.resolve('<score-partwise/>'),
+    }),
+  };
+
+  async function open() {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: PublicJobsService, useValue: service },
+        {
+          provide: EngravingRulesService,
+          useValue: { get: () => Promise.resolve(engravingRules()) },
+        },
+        { provide: SCORE_ENGINE, useValue: () => new Promise(() => undefined) },
+        { provide: POLL_INTERVAL, useValue: 5 },
+        { provide: PDF_INLINE, useValue: false },
+      ],
+    });
+    const fixture = TestBed.createComponent(TrialPage);
+    fixture.componentRef.setInput('token', 'jeton');
+    await fixture.whenStable();
+    return { fixture, element: fixture.nativeElement as HTMLElement };
+  }
+
+  beforeEach(() => {
+    service.get.mockReset();
+    service.engrave.mockReset();
+  });
+
+  it('regrave l’essai avec d’autres réglages de mise en page', async () => {
+    const done = publicJob({
+      status: 'SUCCEEDED',
+      result: result(),
+      expiresAt: '2026-12-14T09:00:00Z',
+    });
+    service.get.mockResolvedValue(done);
+    service.engrave.mockResolvedValue({ ...done, status: 'PENDING', reengraving: true });
+    const { fixture, element } = await open();
+
+    clickButton(element, 'Ajuster la mise en page');
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(element.querySelector('app-layout-editor button')).not.toBeNull();
+    });
+    clickButton(element, 'Regraver les PDF');
+
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(service.engrave).toHaveBeenCalledWith('jeton', {
+        portrait: AUTOMATIC_LAYOUT,
+        landscape: AUTOMATIC_LAYOUT,
+      });
+    });
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(element.textContent).toContain('Télécharger le PDF vertical');
+    });
+  });
+
+  function clickButton(element: HTMLElement, label: string): void {
+    [...element.querySelectorAll('button')]
+      .find((candidate) => candidate.textContent?.includes(label))!
+      .click();
+  }
+
+  it('suit l’essai puis propose ses PDF jusqu’à son effacement', async () => {
+    service.get.mockResolvedValueOnce(publicJob({ status: 'PENDING' })).mockResolvedValue(
+      publicJob({
+        status: 'SUCCEEDED',
+        result: result(),
+        finishedAt: '2026-12-13T09:00:00Z',
+        expiresAt: '2026-12-14T09:00:00Z',
+      }),
+    );
+    const { fixture, element } = await open();
+    expect(service.get).toHaveBeenCalledWith('jeton');
+    expect(element.textContent).toContain('En file d’attente');
+
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(element.textContent).toContain('Trompette Sib 2');
+    });
+    expect(element.textContent).toContain('Disponible jusqu’au 14 déc., 10:00');
+    const downloads = [...element.querySelectorAll<HTMLAnchorElement>('a[download]')].map((link) =>
+      link.getAttribute('href'),
+    );
+    expect(downloads).toEqual([
+      '/api/public/jobs/jeton/pdf?orientation=portrait',
+      '/api/public/jobs/jeton/pdf?orientation=landscape',
+      '/api/public/jobs/jeton/musicxml',
+    ]);
+    expect(element.textContent).not.toContain('Publier');
+  });
+
+  it('copie le lien, seul moyen de revenir à l’essai', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    service.get.mockResolvedValue(publicJob({ status: 'PENDING' }));
+    const { fixture, element } = await open();
+
+    const copy = [...element.querySelectorAll('button')].find((button) =>
+      button.textContent?.includes('Copier le lien'),
+    )!;
+    copy.click();
+    await fixture.whenStable();
+
+    expect(writeText).toHaveBeenCalledWith(location.href);
+    expect(element.textContent).toContain('Lien copié');
+  });
+
+  it('explique un lien expiré et propose un nouvel essai', async () => {
+    service.get.mockRejectedValue(
+      new HttpErrorResponse({
+        status: 404,
+        error: { detail: "Ce lien d'essai a expiré ou n'existe pas." },
+      }),
+    );
+    const { element } = await open();
+    expect(element.textContent).toContain("Ce lien d'essai a expiré ou n'existe pas.");
+    expect(element.querySelector('a[href="/essai"]')).not.toBeNull();
+  });
+});

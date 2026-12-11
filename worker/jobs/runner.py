@@ -1,0 +1,145 @@
+"""Boucle du worker : réclamer un job, le traiter, ranger le résultat."""
+
+import logging
+import tempfile
+import threading
+import traceback
+from collections.abc import Callable, Generator, Mapping
+from contextlib import AbstractContextManager, closing, contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+
+from jobs.model import (
+    EngraveJob,
+    EngravingSuccess,
+    Job,
+    JobSuccess,
+    QueuedJob,
+    describe_engravings,
+    describe_result,
+)
+from jobs.queue import JobQueue, QueueUnavailableError
+from jobs.storage import Storage, StorageError, result_paths
+from pipeline.config import Orientation
+from pipeline.errors import PipelineError
+from pipeline.layout import LayoutSettings
+from pipeline.process import Engraving, ProcessRequest, ProcessResult, engrave
+from pipeline.render_pdf import PageHeader
+
+logger = logging.getLogger("jobs")
+
+type Processor = Callable[[ProcessRequest, Path], ProcessResult]
+type Engraver = Callable[
+    [str, PageHeader, Mapping[Orientation, LayoutSettings]], tuple[Engraving, ...]
+]
+INTERNAL_ERROR = "Erreur interne pendant le traitement : un administrateur doit vérifier."
+MISSING_UPLOAD = "Le fichier déposé est introuvable : déposez-le à nouveau."
+MISSING_MUSICXML = "La partition reconnue est introuvable : déposez-la à nouveau."
+
+
+def engrave_part(
+    musicxml: str, header: PageHeader, layouts: Mapping[Orientation, LayoutSettings]
+) -> tuple[Engraving, ...]:
+    return engrave(musicxml, header, layouts=layouts)
+
+
+@contextmanager
+def temporary_workdir() -> Generator[Path]:
+    with tempfile.TemporaryDirectory(prefix="partition-") as path:
+        yield Path(path)
+
+
+@dataclass(frozen=True)
+class Runner:
+    queue: JobQueue
+    storage: Storage
+    processor: Processor
+    worker_id: str
+    lease_s: float
+    retry_delay_s: float
+    workdirs: Callable[[], AbstractContextManager[Path]] = temporary_workdir
+    engraver: Engraver = engrave_part
+
+    def run_once(self) -> bool:
+        """Traite au plus un job ; vrai si un job a été réclamé."""
+        job = self.queue.claim(self.worker_id, self.lease_s)
+        if job is None:
+            return False
+        logger.info("job %s : tentative %d/%d", job.id, job.attempts, job.max_attempts)
+        try:
+            success = self._process(job)
+        except StorageError as error:
+            missing = MISSING_UPLOAD if isinstance(job, Job) else MISSING_MUSICXML
+            kept = self._fail(job, missing, str(error), retry_in_s=None)
+        except PipelineError as error:
+            kept = self._fail(job, error.message, error.details, retry_in_s=None)
+        except Exception:  # toute autre erreur est un incident : on réessaie plus tard
+            retry = self.retry_delay_s * job.attempts
+            kept = self._fail(job, INTERNAL_ERROR, traceback.format_exc(), retry_in_s=retry)
+        else:
+            kept = self.queue.succeed(job, self.worker_id, success)
+            logger.info("job %s : terminé", job.id)
+        if not kept:
+            logger.warning("job %s : bail perdu, le résultat n'a pas été enregistré", job.id)
+        return True
+
+    def run_forever(self, stop: threading.Event, poll_s: float) -> None:
+        while not stop.is_set():
+            self.queue.release_abandoned(self.worker_id)
+            if not self.run_once():
+                self.queue.wait(poll_s)
+
+    def _process(self, job: QueuedJob) -> JobSuccess | EngravingSuccess:
+        if isinstance(job, EngraveJob):
+            return self._engrave(job)
+        data = self.storage.read(job.source_path)
+        with self.workdirs() as workdir:
+            result = self.processor(job.request(data), workdir)
+        paths = result_paths(job.id)
+        pdf_paths = {
+            engraving.orientation: paths.pdf(engraving.orientation)
+            for engraving in result.engravings
+        }
+        for engraving in result.engravings:
+            self.storage.write(pdf_paths[engraving.orientation], engraving.pdf)
+        self.storage.write(paths.musicxml, result.musicxml.encode("utf-8"))
+        return JobSuccess(pdf_paths, paths.musicxml, describe_result(result))
+
+    def _engrave(self, job: EngraveJob) -> EngravingSuccess:
+        """Regravure : seules la mise en page et les PDF sont refaits, rien n'est écrit si
+        l'une des deux gravures échoue."""
+        musicxml = self.storage.read(job.musicxml_path).decode("utf-8")
+        engravings = self.engraver(musicxml, job.header, job.layouts)
+        paths = result_paths(job.id)
+        pdf_paths = {
+            engraving.orientation: paths.pdf(engraving.orientation) for engraving in engravings
+        }
+        for engraving in engravings:
+            self.storage.write(pdf_paths[engraving.orientation], engraving.pdf)
+        return EngravingSuccess(pdf_paths, describe_engravings(engravings))
+
+    def _fail(
+        self, job: QueuedJob, message: str, details: str, *, retry_in_s: float | None
+    ) -> bool:
+        logger.warning("job %s : échec (%s)", job.id, message)
+        return self.queue.fail(job, self.worker_id, message, details, retry_in_s=retry_in_s)
+
+
+def serve(
+    connect: Callable[[], JobQueue],
+    make_runner: Callable[[JobQueue], Runner],
+    *,
+    stop: threading.Event,
+    poll_s: float,
+    reconnect_delay_s: float,
+) -> None:
+    """Fait tourner le worker jusqu'à l'arrêt, en se reconnectant si la base disparaît."""
+    while not stop.is_set():
+        try:
+            with closing(connect()) as queue:
+                make_runner(queue).run_forever(stop, poll_s)
+        except QueueUnavailableError as error:
+            logger.warning(
+                "base indisponible (%s), nouvel essai dans %g s", error, reconnect_delay_s
+            )
+            stop.wait(reconnect_delay_s)

@@ -1,0 +1,14 @@
+.git
+.idea
+PLAN.md
+CLAUDE.md
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+**/.coverage
+**/node_modules
+**/target
+# Données de la stack locale (scripts/local.sh), dont la base illisible hors de son conteneur
+docker/volumes
+docker/.env
