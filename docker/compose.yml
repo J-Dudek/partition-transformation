@@ -1,6 +1,9 @@
 # Déploiement complet : PostgreSQL, API, worker (Audiveris) et interface.
 #
-#   cp docker/.env.example docker/.env      # puis renseigner les valeurs
+#   scripts/nas.sh install      # docker/.env, dossiers, images de la CI, démarrage
+#   scripts/nas.sh update       # sauvegarde, git pull, images du nouveau commit
+#
+# À la main : docker/.env depuis docker/.env.example, puis
 #   docker compose -f docker/compose.yml pull
 #   docker compose -f docker/compose.yml up -d --no-build
 #

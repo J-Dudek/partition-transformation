@@ -111,17 +111,31 @@ branches, elles sont seulement construites, pour vérifier les Dockerfile.
 
 ## Déployer (NAS Synology)
 
+En SSH sur le NAS, en tant que propriétaire du dossier partagé (pas en root ; le script appelle
+Docker avec `sudo` si besoin) :
+
 ```bash
-cp docker/.env.example docker/.env     # mots de passe, SMTP, adresse publique, admin
-docker compose -f docker/compose.yml pull
-docker compose -f docker/compose.yml up -d --no-build
+git clone https://github.com/J-Dudek/partition-transformation.git /volume1/docker/partitions/app
+cd /volume1/docker/partitions/app
+scripts/nas.sh install     # docker/.env (demande ce qui manque), dossiers, images, démarrage
+scripts/nas.sh update      # après une fusion dans main : sauvegarde, git pull, images, vérifications
+scripts/nas.sh rollback    # version d'avant la dernière mise à jour, base restaurée si besoin
+scripts/nas.sh status      # aussi backup, restore, logs, psql et compose <arguments>
 ```
+
+La pile tourne à la version du commit extrait : le script règle `TAG=sha-<commit>` dans
+`docker/.env` et attend que la CI ait publié les images de ce commit (quelques minutes après une
+fusion). Il les installe, puis vérifie que les trois services tournent sur ce commit et que
+l'interface et l'API répondent. Avant chaque mise à jour, il exporte la base dans
+`../sauvegardes` (gardée 30 jours) et note la version en service, pour le retour arrière. Restent
+à régler dans DSM : le proxy inversé, la tâche planifiée de sauvegarde et Hyper Backup (points 2
+et 7 ci-dessous).
 
 Le NAS ne construit pas les images : DSM 7.2 tourne sur un noyau Linux 4.4, et le `tar`
 d'Ubuntu 24.04, base des images, a besoin de l'appel `openat2` (Linux 5.6). Il récupère celles
-que la CI publie sur GHCR, ce que règle `docker/.env.example` (`REGISTRY=ghcr.io/j-dudek/`,
-`TAG=main`). Les images, elles, tournent sur ce noyau : la pile a été testée en refusant aux
-conteneurs tous les appels système postérieurs à Linux 4.4.
+que la CI publie sur GHCR (`REGISTRY=ghcr.io/j-dudek/` dans `docker/.env.example`). Les images,
+elles, tournent sur ce noyau : la pile a été testée en refusant aux conteneurs tous les appels
+système postérieurs à Linux 4.4.
 
 `compose.yml` démarre PostgreSQL 18, l'API, un worker et l'interface ; seule l'interface publie
 un port (`WEB_PORT`, `127.0.0.1:8088` par défaut : on n'y entre que par le proxy inverse du NAS).
@@ -143,16 +157,16 @@ Audiveris occupe à lui seul les deux cœurs du DS220+.
    nginx de l'interface ne retient de `X-Forwarded-For` que l'adresse ajoutée par ce proxy : un
    visiteur ne peut pas contourner les limites par adresse IP en écrivant le sien.
    Mettre la même adresse dans `APP_BASE_URL`.
-3. **Dossiers et droits** : créer `DATA_DIR` et `DB_DIR` (`/volume1/docker/partitions/data` et
-   `…/db` par défaut) sur un volume sauvegardé, propriété de `NAS_UID:NAS_GID` (1026:100 relevés
-   sur le NAS) ; `DB_PASSWORD` long, aléatoire et en
-   hexadécimal (`openssl rand -hex 32`, il entre dans une URL) ;
-   `ADMIN_EMAIL` = premier administrateur, créé au premier démarrage.
-4. **Images** : celles que la CI publie sur GHCR depuis `main` (réglage par défaut de
-   `docker/.env`), puis `docker compose pull && docker compose up -d --no-build` ; paquets
-   privés : `docker login ghcr.io` avec un jeton `read:packages` sur le NAS. Le NAS ne peut pas
-   les construire (voir plus haut). Le worker est `linux/amd64` uniquement (Audiveris), ce qui
-   convient au DS220+ ; compter ~1,2 Go pour son image.
+3. **Dossiers et droits** : `scripts/nas.sh install` crée `DATA_DIR` et `DB_DIR`
+   (`/volume1/docker/partitions/data` et `…/db` par défaut, sur un volume sauvegardé), au nom de
+   l'utilisateur qui le lance (`NAS_UID:NAS_GID`, 1026:100 sur le NAS), et génère `DB_PASSWORD`
+   (hexadécimal : il entre dans une URL). `ADMIN_EMAIL` = premier administrateur, créé au
+   premier démarrage.
+4. **Images** : celles que la CI publie sur GHCR depuis `main`, installées par
+   `scripts/nas.sh` ; paquets privés : `sudo docker login ghcr.io` avec un jeton
+   `read:packages` sur le NAS. Le NAS ne peut pas les construire (voir plus haut). Le worker est
+   `linux/amd64` uniquement (Audiveris), ce qui convient au DS220+ ; compter ~1,2 Go pour son
+   image.
 5. **Premier essai réel** : se connecter avec `ADMIN_EMAIL`, déposer 2 ou 3 vraies parties de la
    BAZ (un PDF, une photo), vérifier la durée de traitement sur le Celeron J4025 et la
    mémoire réelle du worker (3 Go prévus, seulement mesuré à 1–2 Go sur pages synthétiques).
@@ -161,8 +175,10 @@ Audiveris occupe à lui seul les deux cœurs du DS220+.
 
 **Important**
 
-7. **Sauvegardes** : Hyper Backup (ou équivalent) de `DATA_DIR` et un `pg_dump` planifié de la
-   base ; tester une restauration.
+7. **Sauvegardes** : tâche planifiée de DSM, chaque jour, en root :
+   `bash /volume1/docker/partitions/app/scripts/nas.sh backup` (export de la base dans
+   `sauvegardes/`, gardé 30 jours) ; Hyper Backup de `DATA_DIR`, `sauvegardes/` et
+   `docker/.env` (chiffré) ; tester une restauration (`scripts/nas.sh restore`).
 8. **Droits d'auteur** : vérifier que la BAZ a signé la convention SEAM « sociétés
    musicales » et ce qu'elle couvre pour la diffusion numérique entre membres. Le catalogue
    n'est jamais public ; une partie peut être retirée par un administrateur.
