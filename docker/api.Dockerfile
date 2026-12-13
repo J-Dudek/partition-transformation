@@ -14,13 +14,15 @@ WORKDIR /src/api
 COPY api/mvnw api/pom.xml ./
 COPY api/.mvn ./.mvn
 COPY contracts /src/contracts
-# Maven Central refuse parfois la connexion : téléchargement de Maven réessayé.
+# Maven Central refuse parfois de servir Maven : réessayé, puis demandé à son miroir chez Google,
+# dont l'adresse est alors gardée pour les appels suivants du wrapper (voir .mvn/install-maven.sh).
 RUN --mount=type=cache,target=/root/.m2 \
-    for attempt in 1 2 3 4 5; do ./mvnw -B -q --version && break; sleep $((attempt * 10)); done; \
-    ./mvnw -B -q dependency:go-offline
+    .mvn/install-maven.sh > /src/mvnw-repourl \
+ && MVNW_REPOURL="$(cat /src/mvnw-repourl)" ./mvnw -B -q dependency:go-offline
 COPY api/src ./src
 # Les tests tournent en CI (Testcontainers demande Docker) : pas pendant la construction.
-RUN --mount=type=cache,target=/root/.m2 ./mvnw -B -q package -DskipTests -Dspotless.check.skip=true \
+RUN --mount=type=cache,target=/root/.m2 \
+    MVNW_REPOURL="$(cat /src/mvnw-repourl)" ./mvnw -B -q package -DskipTests -Dspotless.check.skip=true \
  && mkdir /layers \
  && java -Djarmode=tools -jar target/partition-api-*.jar extract --layers --launcher --destination /layers
 

@@ -1,0 +1,83 @@
+# Mises à jour des dépendances proposées par Dependabot chaque semaine. Correctifs et versions
+# mineures sont regroupés en une PR par écosystème ; une version majeure a sa propre PR, sauf pour
+# Angular et les actions GitHub, qui avancent d'un bloc. Les correctifs de sécurité arrivent sans
+# attendre, hors de ce calendrier.
+
+version: 2
+
+updates:
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+      include: scope
+    groups:
+      angular:
+        patterns: ["@angular/*", "@angular-devkit/*", "@schematics/angular"]
+      npm:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      # Angular 22 n'accepte que TypeScript 6.0 (peerDependencies de @angular/compiler-cli).
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+
+  - package-ecosystem: maven
+    directory: /api
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+      include: scope
+    groups:
+      maven:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: uv
+    directory: /worker
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+      include: scope
+    groups:
+      python:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  # Images écrites en clair dans les FROM de docker/*.Dockerfile : Node et nginx. Les branches
+  # impaires de nginx (1.31, 1.33…) sont des « mainline » : refuser ces PR, garder les stables.
+  # À suivre à la main : Java et Ubuntu (FROM paramétrés), uv (COPY --from) et Audiveris.
+  - package-ecosystem: docker
+    directory: /docker
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+      include: scope
+
+  # Images de docker/compose*.yml : PostgreSQL et Mailpit.
+  - package-ecosystem: docker-compose
+    directory: /docker
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+      include: scope
+    ignore:
+      # Changer de version majeure de PostgreSQL demande de migrer les données (pg_upgrade).
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ["*"]

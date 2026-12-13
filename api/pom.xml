@@ -24,6 +24,27 @@
         <contracts.directory>${project.basedir}/../contracts</contracts.directory>
     </properties>
 
+    <repositories>
+        <repository>
+            <id>google-maven-central</id>
+            <name>Miroir de Maven Central chez Google</name>
+            <url>https://maven-central.storage-download.googleapis.com/maven2</url>
+            <snapshots>
+                <enabled>false</enabled>
+            </snapshots>
+        </repository>
+    </repositories>
+    <pluginRepositories>
+        <pluginRepository>
+            <id>google-maven-central</id>
+            <name>Miroir de Maven Central chez Google</name>
+            <url>https://maven-central.storage-download.googleapis.com/maven2</url>
+            <snapshots>
+                <enabled>false</enabled>
+            </snapshots>
+        </pluginRepository>
+    </pluginRepositories>
+
     <dependencies>
         <dependency>
             <groupId>org.springframework.boot</groupId>
