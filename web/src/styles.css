@@ -10,6 +10,27 @@ body.menu-open {
   overflow: hidden;
 }
 
+/*
+ * Logo en filigrane, fixe au centre de l'écran, derrière le contenu. Son dessin sert de masque à
+ * la couleur du texte : il suit le thème clair ou sombre.
+ */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-color: var(--j6n-text);
+  opacity: 0.05;
+  mask: url('./logo.svg') no-repeat center / auto min(72vh, 110vw);
+}
+
+@media (prefers-contrast: more), (forced-colors: active), print {
+  body::before {
+    display: none;
+  }
+}
+
 .page {
   flex: 1;
   padding-block: var(--j6n-space-7) var(--j6n-space-8);
