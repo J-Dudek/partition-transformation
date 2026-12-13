@@ -54,7 +54,7 @@ RUN cfg=/opt/audiveris/lib/app/Audiveris.cfg \
       -Djava.awt.headless=true \
       -Dsun.java2d.uiScale=1 >> "$cfg" \
  && ln -s /opt/audiveris/bin/Audiveris /usr/local/bin/audiveris
-COPY --from=ghcr.io/astral-sh/uv:0.13.7 /uv /usr/local/bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.13.15 /uv /usr/local/bin/uv
 
 ENV TESSDATA_PREFIX=/opt/tessdata \
     UV_PYTHON_INSTALL_DIR=/opt/python \
