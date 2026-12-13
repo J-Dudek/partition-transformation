@@ -14,16 +14,17 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { filter } from 'rxjs';
 import { ASSOCIATION } from './core/association';
 import { AuthService } from './core/auth.service';
+import { AppearanceMenu } from './shared/appearance-menu';
 
 /**
- * Gabarit commun : en-tête, navigation des membres, pied de page signé.
+ * Gabarit commun : en-tête (navigation des membres, apparence), pied de page signé.
  *
  * Sous 960 px, design-j6n affiche la navigation en tiroir latéral : il se ferme par son bouton,
  * par Échap (le focus revient au bouton du menu), par un clic à côté ou en changeant de page.
  */
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, AppearanceMenu],
   host: { '(document:keydown.escape)': 'closeMenu(true)' },
   template: `
     <a class="j6n-skiplink" href="#contenu">Aller au contenu</a>
@@ -103,6 +104,7 @@ import { AuthService } from './core/auth.service';
           </div>
         </nav>
       }
+      <app-appearance-menu />
     </header>
 
     <main id="contenu" class="page" tabindex="-1">

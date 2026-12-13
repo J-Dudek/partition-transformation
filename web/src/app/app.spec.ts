@@ -42,6 +42,15 @@ describe('App', () => {
     expect(brand.querySelector('img')?.getAttribute('src')).toBe('icons/icon-192.png');
   });
 
+  it("propose l'apparence aux visiteurs comme aux membres", async () => {
+    const { fixture, element } = await render();
+    const appearance = () => element.querySelector('header app-appearance-menu button');
+    expect(appearance()?.textContent?.trim()).toBe('Apparence');
+    member.set(MUSICIAN);
+    await fixture.whenStable();
+    expect(appearance()?.textContent?.trim()).toBe('Apparence');
+  });
+
   it('cache la navigation aux visiteurs', async () => {
     const { element } = await render();
     expect(element.querySelector('nav')).toBeNull();
