@@ -50,7 +50,8 @@ updates:
 
   # Images écrites en clair dans les FROM de docker/*.Dockerfile : Node et nginx. Les branches
   # impaires de nginx (1.31, 1.33…) sont des « mainline » : refuser ces PR, garder les stables.
-  # À suivre à la main : Java et Ubuntu (FROM paramétrés), uv (COPY --from) et Audiveris.
+  # À suivre à la main : Java et Ubuntu (FROM paramétrés), uv (COPY --from) et Audiveris ; avec
+  # Node, la version de la CI (node-version) et celle de npm (packageManager de web/package.json).
   - package-ecosystem: docker
     directory: /docker
     schedule:
