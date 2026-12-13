@@ -1,0 +1,204 @@
+/**
+ * Contrat de l'API Spring Boot (voir api/README.md). Les dates sont des chaînes ISO 8601.
+ */
+
+export type Role = 'ADMIN' | 'MUSICIAN';
+
+export interface Member {
+  id: string;
+  email: string;
+  displayName: string;
+  role: Role;
+  active: boolean;
+  lastLoginAt: string | null;
+}
+
+export interface Invitation {
+  id: string;
+  email: string;
+  role: Role;
+  createdAt: string;
+  expiresAt: string;
+}
+
+export interface InvitationPreview {
+  email: string;
+}
+
+/** Instrument du catalogue partagé avec le worker (`contracts/instruments.json`). */
+export interface Instrument {
+  key: string;
+  name: string;
+  tonality: string;
+  transposable: boolean;
+}
+
+export type JobStatus = 'PENDING' | 'RUNNING' | 'SUCCEEDED' | 'FAILED';
+
+export interface JobRequest {
+  title: string | null;
+  composer: string | null;
+  arranger: string | null;
+  instrument: string | null;
+  pupitre: number | null;
+  targetInstrument: string | null;
+  octaveShift: number;
+}
+
+export type IssueSeverity = 'avertissement' | 'erreur';
+
+export interface Issue {
+  severity: IssueSeverity;
+  code: string;
+  message: string;
+  measure: number | null;
+  part: string | null;
+}
+
+/** Sens de la page A5. Chaque partie est gravée dans les deux : le musicien choisit le sien. */
+export type Orientation = 'portrait' | 'landscape';
+
+export const ORIENTATIONS: readonly Orientation[] = ['portrait', 'landscape'];
+
+/**
+ * Réglages de mise en page d'un sens de page, laissés au musicien ; `null` = automatique.
+ * Mêmes champs que `LayoutSettings` dans worker/pipeline/layout.py.
+ */
+export interface LayoutSettings {
+  /** Hauteur de portée imposée ; sinon la plus grande qui ne coûte pas de page. */
+  staffHeightMm: number | null;
+  /** Espace entre deux lignes de musique, en demi-interlignes. */
+  systemSpacing: number | null;
+  /** Mesures par ligne ; sinon coupures automatiques. */
+  measuresPerSystem: number | null;
+}
+
+export const AUTOMATIC_LAYOUT: LayoutSettings = {
+  staffHeightMm: null,
+  systemSpacing: null,
+  measuresPerSystem: null,
+};
+
+/** Partie gravée dans un sens de page. */
+export interface Engraving {
+  pageCount: number;
+  staffHeightMm: number;
+  /** Réglages demandés ; absents pour un traitement antérieur aux réglages manuels. */
+  layout: LayoutSettings | null;
+}
+
+/** Demande de regravure : réglages des deux sens de page. */
+export type EngravingRequest = Record<Orientation, LayoutSettings>;
+
+/** Bornes d'un réglage ; `default` quand le worker ne le calcule pas. */
+export interface Bounds {
+  min: number;
+  max: number;
+  default: number | null;
+}
+
+/** Règles de mise en page du worker (`contracts/engraving.json`, servi par `/api/engraving`). */
+export interface EngravingRules {
+  staffHeightMm: Bounds;
+  systemSpacing: Bounds;
+  measuresPerSystem: Bounds;
+  /** Hauteur de portée en mm pour une unité de taille de Verovio (option `unit`). */
+  staffMmPerUnit: number;
+  /** Options de Verovio du worker pour chaque sens de page A5. */
+  verovio: Record<Orientation, Record<string, unknown>>;
+}
+
+export interface JobResult {
+  metadata: {
+    title: string;
+    composer: string | null;
+    arranger: string | null;
+    partName: string | null;
+    instrument: string | null;
+    pupitre: number | null;
+    /** Libellé imprimé dans l'en-tête, par exemple « Trompette Sib 2 ». */
+    partLabel: string;
+  };
+  issues: Issue[];
+  needsReview: boolean;
+  engravings: Record<Orientation, Engraving>;
+  transposition: string | null;
+  skippedPages: number[];
+}
+
+/** Ce que montre un traitement, déposé par un membre ou lors d'un essai sans compte. */
+export interface JobState {
+  status: JobStatus;
+  /** Regravure demandée et pas encore terminée : `result` décrit la précédente. */
+  reengraving: boolean;
+  originalFilename: string | null;
+  request: JobRequest;
+  result: JobResult | null;
+  /** Échec du traitement, ou de la dernière regravure (le résultat précédent reste alors valable). */
+  errorMessage: string | null;
+  createdAt: string;
+  finishedAt: string | null;
+}
+
+export interface Job extends JobState {
+  id: string;
+  /** Partie du catalogue issue de ce traitement, une fois publiée. */
+  partId: string | null;
+}
+
+/** Essai sans compte, retrouvé par le jeton secret de son lien. */
+export interface PublicJob extends JobState {
+  /** Fin de disponibilité du résultat, puis effacement ; rien tant que le traitement tourne. */
+  expiresAt: string | null;
+}
+
+export interface PublicJobCreated {
+  /** Jeton secret du lien d'essai : seul moyen d'y revenir. */
+  token: string;
+}
+
+/** Champs facultatifs du dépôt, envoyés à côté du fichier. */
+export interface SubmitJobFields {
+  title?: string | null;
+  composer?: string | null;
+  arranger?: string | null;
+  instrument?: string | null;
+  pupitre?: number | null;
+  targetInstrument?: string | null;
+  octaveShift?: number | null;
+}
+
+export interface PieceSummary {
+  id: string;
+  title: string;
+  composer: string | null;
+  arranger: string | null;
+  partCount: number;
+}
+
+export interface Part {
+  id: string;
+  pieceId: string;
+  label: string;
+  instrument: string | null;
+  pupitre: number | null;
+  /** Nombre de pages du PDF dans chaque sens. */
+  pageCounts: Record<Orientation, number>;
+  createdAt: string;
+}
+
+export interface Piece {
+  id: string;
+  title: string;
+  composer: string | null;
+  arranger: string | null;
+  parts: Part[];
+}
+
+/** Erreur RFC 9457 renvoyée par l'API. */
+export interface Problem {
+  status?: number;
+  title?: string;
+  detail?: string;
+  errors?: Record<string, string>;
+}

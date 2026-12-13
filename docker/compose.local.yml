@@ -1,0 +1,26 @@
+# Complément de compose.yml pour un poste de développement : à utiliser via scripts/local.sh,
+# qui fournit les ports et les réglages propres au poste (utilisateur, dossiers, adresse).
+#
+# Ajoute Mailpit, qui capture les e-mails (liens de connexion, invitations), et publie l'API
+# et la base sur 127.0.0.1 pour `npm start` (interface en rechargement à chaud), un client SQL
+# ou l'IDE.
+
+services:
+  mailpit:
+    image: axllent/mailpit:v1.35
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${LOCAL_MAIL_PORT:?lancer via scripts/local.sh}:8025"
+    mem_limit: 128m
+
+  db:
+    ports:
+      - "127.0.0.1:${LOCAL_DB_PORT:?lancer via scripts/local.sh}:5432"
+
+  api:
+    ports:
+      - "127.0.0.1:${LOCAL_API_PORT:?lancer via scripts/local.sh}:8080"
+
+  web:
+    ports: !override
+      - "127.0.0.1:${LOCAL_WEB_PORT:?lancer via scripts/local.sh}:8080"

@@ -1,0 +1,10 @@
+app:
+  base-url: https://partitions.test
+  storage-root: target/test-storage   # vidé avant chaque test, supprimé par mvn clean
+  mail:
+    async: false              # envoi direct : les tests lisent les e-mails aussitôt
+server:
+  servlet:
+    session:
+      cookie:
+        secure: false

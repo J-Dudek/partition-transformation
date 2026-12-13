@@ -1,0 +1,110 @@
+# Déploiement complet : PostgreSQL, API, worker (Audiveris) et interface.
+#
+#   cp docker/.env.example docker/.env      # puis renseigner les valeurs
+#   docker compose -f docker/compose.yml up -d --build
+#
+# Pensé pour un NAS Synology DS220+ (x86_64, 2 cœurs) : un seul worker, mémoire bornée.
+# Seule l'interface publie un port, sur 127.0.0.1 ; le proxy inverse de DSM y ajoute HTTPS et le
+# nom de domaine.
+
+name: partitions
+
+x-nas-user: &nas-user
+  # Propriétaire du dossier partagé (UID:GID, `id` en SSH sur le NAS).
+  user: "${NAS_UID:-1026}:${NAS_GID:-100}"
+
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: partitions
+      POSTGRES_USER: partitions
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD manquant dans docker/.env}
+    command: ["postgres", "-c", "shared_buffers=256MB", "-c", "max_connections=40"]
+    volumes:
+      # Depuis la version 18, les données vont dans un sous-dossier par version majeure (18/docker) :
+      # une montée de version future (pg_upgrade) garde l'ancienne à côté.
+      - ${DB_DIR:-./volumes/db}:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U partitions -d partitions"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    mem_limit: 768m
+
+  api:
+    build:
+      context: ..
+      dockerfile: docker/api.Dockerfile
+    image: ${REGISTRY:-}partition-api:${TAG:-latest}
+    <<: *nas-user
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: jdbc:postgresql://db:5432/partitions
+      DATABASE_USER: partitions
+      DATABASE_PASSWORD: ${DB_PASSWORD}
+      STORAGE_ROOT: /data
+      APP_BASE_URL: ${APP_BASE_URL:?APP_BASE_URL manquant (adresse publique de l'interface)}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?ADMIN_EMAIL manquant (premier administrateur)}
+      PUBLIC_JOBS_PER_DAY: ${PUBLIC_JOBS_PER_DAY:-10}
+      PUBLIC_JOBS_WAITING: ${PUBLIC_JOBS_WAITING:-5}
+      PUBLIC_ENGRAVINGS_PER_DAY: ${PUBLIC_ENGRAVINGS_PER_DAY:-30}
+      MAIL_FROM: ${MAIL_FROM}
+      SMTP_HOST: ${SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_AUTH: ${SMTP_AUTH:-true}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+      SMTP_SSL: ${SMTP_SSL:-false}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+    volumes:
+      - ${DATA_DIR:-./volumes/data}:/data
+    mem_limit: 1g
+    stop_grace_period: 30s
+
+  worker:
+    build:
+      context: ..
+      dockerfile: docker/worker.Dockerfile
+      target: worker
+    image: ${REGISTRY:-}partition-worker:${TAG:-latest}
+    platform: linux/amd64
+    <<: *nas-user
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      api:
+        condition: service_healthy   # le schéma (Flyway) est posé par l'API
+    environment:
+      DATABASE_URL: postgresql://partitions:${DB_PASSWORD}@db:5432/partitions
+      STORAGE_ROOT: /data
+      WORKER_ID: worker-nas
+    volumes:
+      - ${DATA_DIR:-./volumes/data}:/data
+    mem_limit: 3g
+    # Pas de `cpus` : le noyau du NAS refuse les quotas CPU (NanoCPUs), et le worker seul
+    # occupe de toute façon les deux cœurs.
+    # SIGTERM laisse finir la partition en cours (Audiveris peut prendre quelques minutes)
+    stop_grace_period: 5m
+
+  web:
+    build:
+      context: ..
+      dockerfile: docker/web.Dockerfile
+    image: ${REGISTRY:-}partition-web:${TAG:-latest}
+    <<: *nas-user
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      # Sur 127.0.0.1 seulement : on n'entre que par le proxy inversé de DSM (HTTPS, adresse du
+      # visiteur dans X-Forwarded-For, voir docker/web/nginx.conf).
+      - "${WEB_PORT:-127.0.0.1:8088}:8080"
+    mem_limit: 128m

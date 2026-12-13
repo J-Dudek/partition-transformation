@@ -1,0 +1,347 @@
+/* Mise en page propre à l'application ; tout le reste vient de design-j6n. */
+
+body {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+body.menu-open {
+  overflow: hidden;
+}
+
+.page {
+  flex: 1;
+  padding-block: var(--j6n-space-7) var(--j6n-space-8);
+  outline: none;
+}
+
+h1 {
+  /* titres de morceaux parfois très longs : coupure propre en français */
+  hyphens: auto;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+
+@media (max-width: 40rem) {
+  .page {
+    padding-block: var(--j6n-space-5) var(--j6n-space-7);
+  }
+  h1 {
+    font-size: clamp(1.75rem, 1.2rem + 3vw, 2.25rem);
+  }
+}
+
+.narrow {
+  max-width: 40rem;
+}
+
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: var(--j6n-space-4);
+}
+
+@media (max-width: 40rem) {
+  .page-head > .j6n-btn {
+    width: 100%;
+  }
+}
+
+.card-grid {
+  display: grid;
+  gap: var(--j6n-space-4);
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.card-grid > li > .j6n-card {
+  height: 100%;
+}
+
+/* ---------- En-tête et menu ---------- */
+
+.nav-close {
+  display: none;
+}
+
+.nav-member {
+  display: flex;
+  align-items: center;
+  gap: var(--j6n-space-2);
+  margin-inline-start: var(--j6n-space-3);
+  padding-inline-start: var(--j6n-space-4);
+  border-inline-start: var(--j6n-border-width) solid var(--j6n-border);
+}
+
+.nav-member__name {
+  font-size: var(--j6n-text-sm);
+  color: var(--j6n-text-muted);
+  white-space: nowrap;
+}
+
+.nav-backdrop {
+  display: none;
+}
+
+@media (max-width: 960px) {
+  .nav-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    background: oklch(0.1 0 0 / 0.45);
+  }
+
+  .j6n-header:has(.j6n-nav__toggle) .j6n-nav {
+    inset: 0 0 0 auto;
+    width: min(20rem, 85vw);
+    padding-top: var(--j6n-space-7);
+    overflow-y: auto;
+  }
+
+  .nav-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    position: absolute;
+    top: var(--j6n-space-3);
+    right: var(--j6n-space-3);
+    width: 44px;
+    height: 44px;
+    color: var(--j6n-text);
+    background: transparent;
+    border: 0;
+    border-radius: var(--j6n-radius-md);
+    cursor: pointer;
+  }
+
+  .nav-close:focus-visible {
+    box-shadow: var(--j6n-ring);
+  }
+
+  .j6n-nav__toggle {
+    color: var(--j6n-text);
+  }
+
+  .j6n-header .j6n-nav__link {
+    font-size: var(--j6n-text-base);
+  }
+
+  .nav-member {
+    flex-direction: column;
+    align-items: stretch;
+    margin: var(--j6n-space-5) 0 0;
+    padding: var(--j6n-space-5) 0 0;
+    border-inline-start: 0;
+    border-top: var(--j6n-border-width) solid var(--j6n-border);
+  }
+
+  .nav-member__name {
+    padding-inline: var(--j6n-space-3);
+  }
+}
+
+/* ---------- Pied de page ---------- */
+
+.site-footer {
+  margin-top: 0;
+  padding-block: var(--j6n-space-5);
+}
+
+.site-footer .j6n-footer__bottom {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+  align-items: center;
+}
+
+/* ---------- Composants design-j6n : compléments ---------- */
+
+.j6n-search {
+  max-width: 34rem;
+}
+
+.j6n-search__input {
+  flex: 1;
+  min-width: 0;
+}
+
+.j6n-upload__list {
+  align-self: stretch;
+  min-width: 0;
+}
+
+.j6n-upload__item {
+  min-width: 0;
+}
+
+.j6n-upload__item-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.j6n-table caption {
+  padding: var(--j6n-space-3) var(--j6n-space-4);
+  text-align: start;
+  font-weight: 600;
+}
+
+/* Sections de formulaire : le titre de groupe se distingue des libellés de champ. */
+.form-section {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.form-section > legend {
+  padding: 0;
+  margin-bottom: var(--j6n-space-3);
+  font-size: var(--j6n-text-lg);
+  font-weight: 600;
+  color: var(--j6n-text);
+}
+
+/* Segmenté occupant toute la largeur (choix courts, cibles tactiles égales). */
+.j6n-segmented.is-fluid {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  width: 100%;
+}
+
+.j6n-segmented.is-fluid label {
+  padding-inline: var(--j6n-space-2);
+  text-align: center;
+}
+
+/*
+ * Tableau qui devient une liste de cartes sur téléphone : chaque cellule affiche son intitulé
+ * (`data-label`) au-dessus de sa valeur.
+ */
+@media (max-width: 40rem) {
+  .stack-table {
+    border: 0;
+    overflow: visible;
+  }
+
+  .stack-table .j6n-table,
+  .stack-table tbody,
+  .stack-table tr,
+  .stack-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .stack-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .stack-table tr {
+    margin-bottom: var(--j6n-space-3);
+    padding: var(--j6n-space-3) var(--j6n-space-4);
+    border: var(--j6n-border-width) solid var(--j6n-border);
+    border-radius: var(--j6n-radius-md);
+    background: var(--j6n-surface);
+  }
+
+  .stack-table td {
+    padding: var(--j6n-space-1) 0;
+    border: 0;
+  }
+
+  .stack-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-family: var(--j6n-font-mono), monospace;
+    font-size: var(--j6n-text-xs);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--j6n-text-muted);
+  }
+
+  .stack-table td.is-title::before {
+    content: none;
+  }
+}
+
+/* Légende de petit groupe (ex. « Octave ») : même allure qu'un libellé de champ. */
+.form-section > legend.j6n-label {
+  margin-bottom: var(--j6n-space-2);
+  font-size: var(--j6n-text-sm);
+  font-weight: 500;
+}
+
+/* En-tête aligné sur la colonne de contenu (j6n-container) sur grand écran. */
+.j6n-header {
+  padding-inline: max(
+    var(--j6n-space-5),
+    calc((100% - var(--j6n-container)) / 2 + var(--j6n-space-5))
+  );
+}
+
+/* Fil d'Ariane : la page courante tient sur une ligne, coupée si besoin. */
+.j6n-breadcrumb ol {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.j6n-breadcrumb li {
+  flex: none;
+  white-space: nowrap;
+}
+
+.j6n-breadcrumb li[aria-current='page'] {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.plain-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.j6n-search__btn {
+  flex: none;
+  padding-inline: var(--j6n-space-4);
+}
+
+@media (max-width: 40rem) {
+  .stack-table tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--j6n-space-2) var(--j6n-space-4);
+  }
+
+  .stack-table td.is-title,
+  .stack-table td.is-wide {
+    grid-column: 1 / -1;
+  }
+
+  .stack-table caption {
+    display: block;
+    padding: 0 0 var(--j6n-space-3);
+  }
+}
+
+@media (max-width: 960px) {
+  .nav-member .j6n-btn {
+    justify-content: flex-start;
+    align-self: flex-start;
+  }
+}

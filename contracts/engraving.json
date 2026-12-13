@@ -1,0 +1,50 @@
+{
+  "staff_height_mm": {
+    "min": 5.0,
+    "max": 9.6
+  },
+  "system_spacing": {
+    "min": 0,
+    "max": 24,
+    "default": 4
+  },
+  "measures_per_system": {
+    "min": 1,
+    "max": 12
+  },
+  "staff_mm_per_unit": 0.8,
+  "verovio": {
+    "portrait": {
+      "pageWidth": 1480,
+      "pageHeight": 2100,
+      "pageMarginTop": 140,
+      "pageMarginBottom": 60,
+      "pageMarginLeft": 60,
+      "pageMarginRight": 60,
+      "scale": 100,
+      "header": "none",
+      "footer": "none",
+      "breaks": "auto",
+      "spacingSystem": 4,
+      "adjustPageHeight": false,
+      "justifyVertically": true,
+      "xmlIdSeed": 1
+    },
+    "landscape": {
+      "pageWidth": 2100,
+      "pageHeight": 1480,
+      "pageMarginTop": 140,
+      "pageMarginBottom": 60,
+      "pageMarginLeft": 60,
+      "pageMarginRight": 60,
+      "scale": 100,
+      "header": "none",
+      "footer": "none",
+      "breaks": "auto",
+      "spacingSystem": 4,
+      "adjustPageHeight": false,
+      "justifyVertically": true,
+      "xmlIdSeed": 1
+    }
+  }
+}

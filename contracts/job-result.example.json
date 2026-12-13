@@ -1,0 +1,45 @@
+{
+  "metadata": {
+    "title": "Marche",
+    "composer": "Anonyme",
+    "arranger": null,
+    "part_name": "Trompette 2",
+    "instrument": "trompette-sib",
+    "pupitre": 2,
+    "part_label": "Trompette Sib 2"
+  },
+  "issues": [
+    {
+      "severity": "avertissement",
+      "code": "duree-mesure",
+      "message": "Mesure 4 : …",
+      "measure": 4,
+      "part": "Trompette 2"
+    }
+  ],
+  "needs_review": false,
+  "engravings": {
+    "portrait": {
+      "page_count": 2,
+      "staff_height_mm": 7.03,
+      "layout": {
+        "staff_height_mm": null,
+        "system_spacing": null,
+        "measures_per_system": null
+      }
+    },
+    "landscape": {
+      "page_count": 3,
+      "staff_height_mm": 6.51,
+      "layout": {
+        "staff_height_mm": null,
+        "system_spacing": null,
+        "measures_per_system": null
+      }
+    }
+  },
+  "transposition": "P5",
+  "skipped_pages": [
+    0
+  ]
+}

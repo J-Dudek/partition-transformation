@@ -1,0 +1,153 @@
+"""Jobs de traitement tels que la file les décrit, et résultats tels que l'API les lit."""
+
+import uuid
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+
+from pipeline.config import Orientation
+from pipeline.layout import LayoutSettings
+from pipeline.metadata import MetadataOverrides
+from pipeline.process import Engraving, ProcessRequest, ProcessResult
+from pipeline.render_pdf import PageHeader
+
+type Json = dict[str, Json] | list[Json] | str | int | float | bool | None
+type JsonObject = dict[str, Json]
+
+
+@dataclass(frozen=True)
+class Job:
+    id: uuid.UUID
+    source_path: str
+    original_filename: str | None
+    overrides: MetadataOverrides
+    target_instrument: str | None
+    octave_shift: int
+    attempts: int
+    """Nombre de tentatives, celle en cours comprise."""
+    max_attempts: int
+
+    def request(self, data: bytes) -> ProcessRequest:
+        return ProcessRequest(
+            data=data,
+            filename=self.original_filename,
+            overrides=self.overrides,
+            target=self.target_instrument,
+            octave_shift=self.octave_shift,
+        )
+
+
+@dataclass(frozen=True)
+class EngraveJob:
+    """Nouvelle gravure d'une partie déjà reconnue, avec les réglages du musicien."""
+
+    id: uuid.UUID
+    musicxml_path: str
+    header: PageHeader
+    layouts: Mapping[Orientation, LayoutSettings]
+    attempts: int
+    max_attempts: int
+
+
+type QueuedJob = Job | EngraveJob
+
+
+@dataclass(frozen=True)
+class JobSuccess:
+    pdf_paths: Mapping[Orientation, str]
+    musicxml_path: str
+    result: JsonObject
+
+
+@dataclass(frozen=True)
+class EngravingSuccess:
+    """Regravure réussie : nouveaux PDF et nouvelle description des gravures."""
+
+    pdf_paths: Mapping[Orientation, str]
+    engravings: JsonObject
+
+
+def describe_result(result: ProcessResult) -> JsonObject:
+    metadata = result.metadata
+    return {
+        "metadata": {
+            "title": metadata.title,
+            "composer": metadata.composer,
+            "arranger": metadata.arranger,
+            "part_name": metadata.part_name,
+            "instrument": metadata.instrument.key if metadata.instrument else None,
+            "pupitre": metadata.pupitre,
+            "part_label": metadata.part_label,
+        },
+        "issues": [
+            {
+                "severity": issue.severity.value,
+                "code": issue.code,
+                "message": issue.message,
+                "measure": issue.measure,
+                "part": issue.part,
+            }
+            for issue in result.issues
+        ],
+        "needs_review": result.needs_review,
+        "engravings": describe_engravings(result.engravings),
+        "transposition": result.transposition,
+        "skipped_pages": list(result.skipped_pages),
+    }
+
+
+def describe_engravings(engravings: Iterable[Engraving]) -> JsonObject:
+    return {
+        engraving.orientation.value: {
+            "page_count": engraving.page_count,
+            "staff_height_mm": round(engraving.staff_height_mm, 2),
+            "layout": {
+                "staff_height_mm": engraving.layout.staff_height_mm,
+                "system_spacing": engraving.layout.system_spacing,
+                "measures_per_system": engraving.layout.measures_per_system,
+            },
+        }
+        for engraving in engravings
+    }
+
+
+def parse_layouts(stored: Json) -> dict[Orientation, LayoutSettings]:
+    """Réglages par sens tels que l'API les range (colonne `layout`) ; absents = automatiques."""
+    if not isinstance(stored, dict):
+        return {}
+    layouts: dict[Orientation, LayoutSettings] = {}
+    for orientation in Orientation:
+        settings = stored.get(orientation.value)
+        if isinstance(settings, dict):
+            height = _number(settings.get("staff_height_mm"))
+            layouts[orientation] = LayoutSettings(
+                staff_height_mm=None if height is None else float(height),
+                system_spacing=_integer(settings.get("system_spacing")),
+                measures_per_system=_integer(settings.get("measures_per_system")),
+            )
+    return layouts
+
+
+def header_from_metadata(metadata: Json) -> PageHeader:
+    """En-tête des pages, d'après les métadonnées enregistrées au premier traitement."""
+    if not isinstance(metadata, dict):
+        raise ValueError("métadonnées absentes du résultat")
+
+    def text(key: str) -> str | None:
+        value = metadata.get(key)
+        return value if isinstance(value, str) else None
+
+    return PageHeader(
+        title=text("title") or "",
+        part_label=text("part_label") or "",
+        composer=text("composer"),
+        arranger=text("arranger"),
+    )
+
+
+def _number(value: Json) -> int | float | None:
+    return value if isinstance(value, int | float) and not isinstance(value, bool) else None
+
+
+def _integer(value: Json) -> int | None:
+    number = _number(value)
+    return None if number is None else int(number)
