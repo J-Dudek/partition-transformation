@@ -19,7 +19,7 @@ RUN if grep -q 'media="print"' dist/web/browser/index.html; then \
 
 # --- Service -----------------------------------------------------------------------------
 # Variante « unprivileged » : écoute sur 8080 et tourne sous n'importe quel UID.
-FROM nginxinc/nginx-unprivileged:1.30-alpine AS web
+FROM nginxinc/nginx-unprivileged:1.31-alpine AS web
 COPY docker/web/nginx.conf /etc/nginx/conf.d/default.conf
 COPY docker/web/security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY --from=build /src/dist/web/browser /usr/share/nginx/html
