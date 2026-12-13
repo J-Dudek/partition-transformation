@@ -109,6 +109,15 @@ h1 {
   display: none;
 }
 
+/* Bouton « Apparence » en bout d'en-tête : poussé à droite quand rien d'autre ne l'est (visiteur). */
+.j6n-header > .appearance {
+  margin-inline-start: auto;
+}
+
+.j6n-header > .j6n-nav ~ .appearance {
+  margin-inline-start: 0;
+}
+
 @media (max-width: 960px) {
   .nav-backdrop {
     display: block;
