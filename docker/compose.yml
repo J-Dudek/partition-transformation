@@ -1,7 +1,8 @@
 # Déploiement complet : PostgreSQL, API, worker (Audiveris) et interface.
 #
 #   cp docker/.env.example docker/.env      # puis renseigner les valeurs
-#   docker compose -f docker/compose.yml up -d --build
+#   docker compose -f docker/compose.yml pull
+#   docker compose -f docker/compose.yml up -d --no-build
 #
 # Pensé pour un NAS Synology DS220+ (x86_64, 2 cœurs) : un seul worker, mémoire bornée.
 # Seule l'interface publie un port, sur 127.0.0.1 ; le proxy inverse de DSM y ajoute HTTPS et le
