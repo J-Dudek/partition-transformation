@@ -12,6 +12,7 @@ import {
 } from '../core/labels';
 import { errorMessage } from '../core/problem';
 import { LayoutEditor } from './layout-editor';
+import { NotesLoader } from './notes-loader';
 import { PDF_INLINE } from './pdf-inline';
 import { ScorePreview } from './score-preview';
 
@@ -31,7 +32,7 @@ const VIEWS: readonly { value: View; label: string }[] = [
  */
 @Component({
   selector: 'app-job-view',
-  imports: [LayoutEditor, RouterLink, ScorePreview],
+  imports: [LayoutEditor, NotesLoader, RouterLink, ScorePreview],
   template: `
     @if (error()) {
       <div class="j6n-alert j6n-alert--danger" role="alert">
@@ -279,10 +280,8 @@ const VIEWS: readonly { value: View; label: string }[] = [
         }
       }
       @default {
-        <div class="j6n-stack j6n-gap-2" aria-live="polite">
-          <div class="j6n-progress j6n-progress--indeterminate" aria-hidden="true">
-            <span class="j6n-progress__bar"></span>
-          </div>
+        <div class="waiting j6n-stack j6n-gap-4" aria-live="polite">
+          <app-notes-loader />
           <p>
             @if (job().reengraving) {
               Regravure avec vos réglages : les nouveaux PDF arrivent dans quelques secondes.
@@ -360,6 +359,14 @@ const VIEWS: readonly { value: View; label: string }[] = [
         grid-template-columns: 1fr;
         gap: var(--j6n-space-1);
       }
+    }
+    .waiting {
+      padding-block: var(--j6n-space-6);
+      text-align: center;
+    }
+    .waiting p {
+      max-width: 36rem;
+      margin: 0 auto;
     }
     .compare {
       display: grid;

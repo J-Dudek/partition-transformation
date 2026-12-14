@@ -61,11 +61,13 @@ describe('JobPage', () => {
       );
     const { fixture, element } = await open();
     expect(element.textContent).toContain('En file d’attente');
+    expect(element.querySelector('app-notes-loader')).not.toBeNull();
 
     await vi.waitFor(async () => {
       await fixture.whenStable();
       expect(element.textContent).toContain('Trompette Sib 2');
     });
+    expect(element.querySelector('app-notes-loader')).toBeNull();
     expect(element.textContent).toContain('traitée en 8 s');
 
     // terminé : plus aucun appel
