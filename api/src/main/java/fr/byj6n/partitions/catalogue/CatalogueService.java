@@ -53,7 +53,8 @@ public class CatalogueService {
 
     /**
      * Publie la partie produite par un traitement réussi, telle qu'elle a été gravée : son en-tête
-     * (titre, instrument, pupitre) est celui du PDF. Le morceau est créé s'il n'existe pas.
+     * (titre, instrument, pupitre) est celui du PDF. Elle rejoint le morceau de même titre et de même
+     * compositeur, même mal lu ({@link PieceIdentity}), qui est créé s'il n'existe pas.
      */
     @Transactional
     public PartDto publish(MemberIdentity actor, UUID jobId) {
@@ -87,7 +88,7 @@ public class CatalogueService {
     private PartDto publish(MemberIdentity actor, ProcessingJob job, JobResult result) {
         JobResult.Metadata metadata = result.metadata();
         Instant now = clock.instant();
-        Piece piece = pieces.findByIdentity(metadata.title(), metadata.composer())
+        Piece piece = PieceIdentity.find(pieces.findByTitle(metadata.title()), Piece::getComposer, metadata.composer())
                 .orElseGet(() -> pieces.save(
                         new Piece(metadata.title(), metadata.composer(), metadata.arranger(), actor.id(), now)));
         Part part = parts.saveAndFlush(

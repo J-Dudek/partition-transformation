@@ -1,21 +1,15 @@
 package fr.byj6n.partitions.catalogue;
 
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
 interface PieceRepository extends JpaRepository<Piece, UUID> {
 
-    /** Même règle que l'index unique {@code piece_identity_idx}. */
-    @Query("""
-            select p from Piece p
-            where lower(p.title) = lower(:title)
-              and lower(coalesce(p.composer, '')) = lower(coalesce(:composer, ''))
-            """)
-    Optional<Piece> findByIdentity(String title, @Nullable String composer);
+    /** Morceaux qui portent ce titre, sans tenir compte de la casse, du plus ancien au plus récent. */
+    @Query("select p from Piece p where lower(p.title) = lower(:title) order by p.createdAt, p.id")
+    List<Piece> findByTitle(String title);
 
     /** @param pattern motif {@code LIKE} en minuscules (voir {@code Texts.containsPattern}) */
     @Query("""

@@ -7,7 +7,7 @@ import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
-/** Morceau du répertoire, identifié par son titre et son compositeur. */
+/** Morceau du répertoire, reconnu par son titre et son compositeur (voir {@link PieceIdentity}). */
 @Entity
 @Table(name = "piece")
 class Piece extends AssignedIdEntity {

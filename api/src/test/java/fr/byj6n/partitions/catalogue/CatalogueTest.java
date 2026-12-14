@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ContentDisposition;
@@ -101,6 +102,37 @@ class CatalogueTest extends ApiTest {
                 .extractingPath("$.parts[*].label")
                 .asArray()
                 .containsExactly("Clarinette Sib 1", "Trompette Sib 1", "Trompette Sib 2");
+    }
+
+    @Test
+    void les_parties_dont_le_compositeur_est_mal_lu_rejoignent_le_meme_morceau() {
+        String piece = read(
+                publish(lea, graved(lea, "Marche turque", "W. A. Mozart", "clarinette-sib", 1, "Clarinette Sib 1")),
+                "$.pieceId");
+        publish(lea, graved(lea, "Marche turque", "W. A. Mozarl", "clarinette-sib", 2, "Clarinette Sib 2"));
+        publish(lea, graved(lea, "Marche turque", null, "trompette-sib", 1, "Trompette Sib 1"));
+
+        assertThat(mvc.get().uri(ApiPaths.PIECES).cookie(lea))
+                .bodyJson()
+                .extractingPath("$[*].partCount")
+                .asArray()
+                .containsExactly(3);
+        assertThat(mvc.get().uri(ApiPaths.PIECES + "/" + piece).cookie(lea))
+                .bodyJson()
+                .extractingPath("$.composer")
+                .isEqualTo("W. A. Mozart");
+    }
+
+    @Test
+    void deux_compositeurs_differents_font_deux_morceaux_du_meme_titre() {
+        publish(lea, graved(lea, "Ave Maria", "Franz Schubert", "trompette-sib", 1, "Trompette Sib 1"));
+        publish(lea, graved(lea, "Ave Maria", "Charles Gounod", "trompette-sib", 1, "Trompette Sib 1"));
+
+        assertThat(mvc.get().uri(ApiPaths.PIECES).cookie(lea))
+                .bodyJson()
+                .extractingPath("$[*].composer")
+                .asArray()
+                .containsExactlyInAnyOrder("Franz Schubert", "Charles Gounod");
     }
 
     @Test
@@ -230,12 +262,19 @@ class CatalogueTest extends ApiTest {
         assertThat(mvc.get().uri(ApiPaths.PARTS + "/" + part + "/pdf")).hasStatus(HttpStatus.UNAUTHORIZED);
     }
 
-    /** Dépôt traité par le worker, avec l'en-tête qu'il a gravé. */
+    /** Dépôt traité par le worker, avec l'en-tête qu'il a gravé ; compositeur « Anonyme ». */
     private UUID graved(Cookie session, String title, String instrument, int pupitre, String label) {
+        return graved(session, title, "Anonyme", instrument, pupitre, label);
+    }
+
+    /** @param composer compositeur lu par le worker, {@code null} s'il ne l'a pas trouvé */
+    private UUID graved(
+            Cookie session, String title, @Nullable String composer, String instrument, int pupitre, String label) {
         UUID job = submitted(session, Map.of());
         fixtures.succeed(
                 job,
                 metadata -> metadata.put("title", title)
+                        .put("composer", composer)
                         .put("instrument", instrument)
                         .put("pupitre", pupitre)
                         .put("part_label", label));
