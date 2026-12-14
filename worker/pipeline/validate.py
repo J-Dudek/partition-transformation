@@ -331,7 +331,9 @@ def _check_part_context(part: stream.Part, name: str | None) -> list[Issue]:
 def _check_durations(measures: Sequence[stream.Measure], name: str | None) -> list[Issue]:
     issues: list[Issue] = []
     for position, measure in enumerate(measures):
-        signature = measure.getContextByClass(meter.TimeSignature)
+        # le chiffrage posé dans la mesure, sinon le dernier en vigueur (le contexte ne voit pas
+        # celui de la mesure elle-même)
+        signature = measure.timeSignature or measure.getContextByClass(meter.TimeSignature)
         if signature is None:
             continue
         expected = Fraction(signature.barDuration.quarterLength)

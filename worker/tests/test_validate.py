@@ -2,11 +2,18 @@ import dataclasses
 from xml.etree import ElementTree
 
 import pytest
-from music21 import note
+from music21 import clef, meter, note, stream
 
 from pipeline.config import PipelineConfig
 from pipeline.errors import ValidationError
-from pipeline.musicxml import measures_in, notes_in, parse_score, text_expressions
+from pipeline.musicxml import (
+    append,
+    export_score,
+    measures_in,
+    notes_in,
+    parse_score,
+    text_expressions,
+)
 from pipeline.validate import Issue, Severity, validate
 from tests.builders import build_score_xml, with_octave_shifts
 
@@ -41,6 +48,31 @@ def test_une_mesure_incomplete_est_signalee(config: PipelineConfig) -> None:
     assert "Mesure 4" in issue.message
     assert "4/4" in issue.message
     assert not report.needs_review
+
+
+def test_une_premiere_mesure_trop_longue_est_signalee(config: PipelineConfig) -> None:
+    # son chiffrage est dans la mesure elle-même
+    report = validate([build_score_xml(overfull_measures=[1])], config=config)
+    assert [(issue.code, issue.measure) for issue in report.issues] == [("duree-mesure", 1)]
+
+
+def test_une_mesure_qui_change_de_chiffrage_se_mesure_au_nouveau(config: PipelineConfig) -> None:
+    part = stream.Part()
+    part.partName = "Trompette Sib 1"
+    for number, signature in enumerate(("4/4", None, "3/4", None, "3/4"), start=1):
+        measure = stream.Measure(number=number)
+        if number == 1:
+            append(measure, clef.TrebleClef())
+        if signature:
+            append(measure, meter.TimeSignature(signature))
+        for _ in range(4 if number <= 2 else 3):
+            append(measure, note.Note("C5", quarterLength=1.0))
+        append(part, measure)
+    score = stream.Score([part])
+
+    report = validate([export_score(score)], config=config)
+
+    assert report.issues == ()
 
 
 def test_une_mesure_trop_pleine_est_signalee(config: PipelineConfig) -> None:
