@@ -71,8 +71,8 @@ est à reporter dans l'autre.
 - L'image est `linux/amd64` : Audiveris n'est publié que pour x86_64.
 - Tout UID convient : lancer l'API et le worker avec le même `user: "UID:GID"` que le
   propriétaire du dossier partagé.
-- La JVM d'Audiveris prend au plus 75 % de la mémoire du conteneur : fixer une limite
-  (`mem_limit: 2g` suffit largement).
+- La JVM d'Audiveris prend au plus 75 % de la mémoire du conteneur : fixer une limite (1 Go
+  mesuré sur un A4 de deux feuilles ; `mem_limit: 8g` dans `docker/compose.yml`, pour la marge).
 - L'image embarque un cache de démarrage de la JVM d'Audiveris (cache AOT de Java 25), entraîné
   à sa construction par `python -m jobs.audiveris_cache`.
 
