@@ -1,12 +1,13 @@
 """Enchaînement des étapes : d'un fichier déposé aux parties A5 prêtes à imprimer, gravées en
 vertical et en horizontal. Un fichier qui enchaîne plusieurs parties (une par instrument ou
-pupitre) en donne autant."""
+pupitre) en donne autant ; les exemplaires d'une partie imprimée plusieurs fois se combinent."""
 
 import dataclasses
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from pipeline.collate import collate
 from pipeline.config import DEFAULT_CONFIG, Orientation, PipelineConfig
 from pipeline.errors import MetadataError, TransposeError
 from pipeline.ingest import ingest
@@ -94,7 +95,7 @@ def process(
     scans = _scans(prepared.pages, detected)
     parts: list[PartResult] = []
     for part in detected:
-        chosen, report = _best_copy(part, config)
+        chosen, report = _combined(part, config)
         originals = tuple(scans[sheet] for sheet in chosen.sheets) if scans else ()
         parts.append(
             _finish(
@@ -116,10 +117,15 @@ def _scans(pages: Sequence[PreprocessedPage], detected: Sequence[DetectedPart]) 
     return [page.original for page in pages] if recognized == len(pages) else []
 
 
-def _best_copy(part: DetectedPart, config: PipelineConfig) -> tuple[Excerpt, ValidationReport]:
-    """Exemplaire le mieux reconnu d'une partie imprimée plusieurs fois : le premier à égalité."""
-    checked = ((copy, validate(copy.movements, config=config)) for copy in part.copies)
-    return min(checked, key=lambda pair: (pair[1].needs_review, len(pair[1].issues)))
+def _combined(part: DetectedPart, config: PipelineConfig) -> tuple[Excerpt, ValidationReport]:
+    """Exemplaires d'une partie contrôlés puis combinés mesure par mesure ; le mieux reconnu (le
+    premier à égalité) sert de base et donne ses pages originales."""
+    checked = sorted(
+        ((copy, validate(copy.movements, config=config)) for copy in part.copies),
+        key=lambda pair: (pair[1].needs_review, len(pair[1].issues)),
+    )
+    base = checked[0][0]
+    return base, collate([report for _, report in checked], config=config)
 
 
 def _finish(

@@ -13,11 +13,12 @@ le résultat se télécharge par un lien secret pendant 24 h, puis il est effac�
 au catalogue.
 
 ```
- photo / PDF ──► ingest ► preprocess ► omr (Audiveris) ► split ► validate ► metadata ► transpose ► layout (Verovio) ► render_pdf ──► PDF A5 vertical + horizontal
+ photo / PDF ──► ingest ► preprocess ► omr (Audiveris) ► split ► validate ► collate ► metadata ► transpose ► layout (Verovio) ► render_pdf ──► PDF A5 vertical + horizontal
 ```
 
 Un fichier qui enchaîne plusieurs parties (une par instrument ou pupitre, éventuellement
-imprimées deux fois par feuille) est découpé : chaque partie devient un dépôt à part.
+imprimées deux fois par feuille) est découpé : chaque partie devient un dépôt à part, et les
+exemplaires d'une même partie se complètent mesure par mesure.
 La page de relecture compare en plein écran la gravure et l'original (redressé, découpé à la
 partie), côte à côte ; Échap ou « Quitter » ramène à la page.
 

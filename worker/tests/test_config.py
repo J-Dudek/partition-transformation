@@ -81,6 +81,8 @@ def test_la_configuration_est_immuable() -> None:
         {"heading_similarity": 1.5},
         {"min_lyrics_ratio": -0.1},
         {"min_lyrics_ratio": 1.5},
+        {"min_copy_agreement": 0},
+        {"min_copy_agreement": 1.5},
         {"original_preview_width_px": 0},
         {"original_jpeg_quality": 0},
         {"original_jpeg_quality": 101},

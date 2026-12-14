@@ -107,6 +107,11 @@ class PipelineConfig:
     """Part minimale des notes d'une partie qui portent une parole pour qu'elle soit chantée : en
     dessous, ses paroles sont des textes mal lus (une nuance sous la portée…) et sont retirées."""
 
+    # Exemplaires d'une même partie (étape `collate`)
+    min_copy_agreement: float = 0.5
+    """Part minimale des mesures lues sans anomalie dans deux exemplaires qui doivent y être
+    identiques pour qu'on les combine mesure par mesure : en dessous, ils ne sont pas alignés."""
+
     def __post_init__(self) -> None:
         checks = {
             "hauteur de portée minimale positive": self.min_staff_height_mm > 0,
@@ -129,6 +134,7 @@ class PipelineConfig:
             "taille relative des titres entre 0 et 1": 0 < self.heading_size_ratio <= 1,
             "ressemblance des titres entre 0 et 1": 0 < self.heading_similarity <= 1,
             "part de notes chantées entre 0 et 1": 0 <= self.min_lyrics_ratio <= 1,
+            "concordance des exemplaires entre 0 et 1": 0 < self.min_copy_agreement <= 1,
             "en-tête de hauteur positive": self.header_height_mm >= 0,
             "précision de mise en page positive": self.layout_precision_mm > 0,
             "hauteurs de portée manuelles positives et ordonnées": (

@@ -226,6 +226,25 @@ def test_le_mieux_reconnu_des_exemplaires_d_une_partie_est_garde(
     assert [part.issues for part in result.parts] == [(), ()]
 
 
+def test_les_exemplaires_d_une_partie_se_completent_mesure_par_mesure(
+    tmp_path: Path, config: PipelineConfig
+) -> None:
+    recognized = build_part_set_xml(
+        [
+            _part_start("Clarinet 1", broken_measures=[2]),
+            _part_start("Clarinet 1", broken_measures=[3]),
+        ]
+    )
+    request = ProcessRequest(data=_photo(StaffSpec()))
+
+    result = process(request, workdir=tmp_path, runner=FakeAudiveris(recognized), config=config)
+
+    (part,) = result.parts
+    assert [issue.code for issue in part.issues] == ["exemplaires-combines"]
+    measures = measures_in(parse_score(part.musicxml).parts[0])
+    assert [measure.highestTime for measure in measures] == [4.0] * 4
+
+
 def _width(jpeg: bytes) -> int:
     return decode_image(jpeg).shape[1]
 

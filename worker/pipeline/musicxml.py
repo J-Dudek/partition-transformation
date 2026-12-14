@@ -9,7 +9,7 @@ from typing import Any
 from xml.etree import ElementTree
 from xml.etree.ElementTree import ParseError
 
-from music21 import base, converter, defaults, expressions, interval, note, stream
+from music21 import base, converter, defaults, expressions, interval, note, spanner, stream
 from music21.musicxml.m21ToXml import GeneralObjectExporter
 from music21.musicxml.xmlObjects import MusicXMLImportException
 
@@ -100,6 +100,38 @@ def merge_parts(score: stream.Score, name: str | None, measures: list[stream.Mea
     for part in list(score.parts):
         score.remove(part)
     score.insert(0, merged)
+
+
+def measure_content(measure: stream.Measure) -> tuple[tuple[float, float, tuple[int, ...]], ...]:
+    """Ce qu'on entend dans une mesure : position, durée et hauteurs MIDI de chaque note (aucune
+    pour un silence), voix comprises."""
+    return tuple(
+        (
+            float(item.offset),
+            float(item.quarterLength),
+            tuple(midi_numbers(item)) if isinstance(item, note.NotRest) else (),
+        )
+        for item in measure.flatten().notesAndRests
+    )
+
+
+def replace_measure_content(
+    score: stream.Score, measure: stream.Measure, donor: stream.Measure
+) -> None:
+    """Remplace les notes et silences d'une mesure, voix comprises, par ceux d'une autre
+    (copiés), en gardant le reste : clé, armure, chiffrage, barres. Les liaisons, nuances en
+    soufflet et autres signes qui tenaient aux notes retirées disparaissent avec elles."""
+    removed = [*measure.notesAndRests, *measure.voices]
+    gone = {id(item) for item in removed} | {
+        id(inner) for item in removed if isinstance(item, stream.Stream) for inner in item.recurse()
+    }
+    for item in removed:
+        measure.remove(item)
+    for sign in list(score.recurse().getElementsByClass(spanner.Spanner)):
+        if any(id(element) in gone for element in sign.getSpannedElements()):
+            remove_in_place(score, sign)
+    for item in [*donor.notesAndRests, *donor.voices]:
+        measure.insert(item.offset, copy.deepcopy(item))
 
 
 def text_expressions(score: stream.Score) -> list[expressions.TextExpression]:
