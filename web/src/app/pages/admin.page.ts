@@ -6,11 +6,12 @@ import { ASSOCIATION } from '../core/association';
 import { AuthService } from '../core/auth.service';
 import { dateLabel, roleLabel } from '../core/labels';
 import { errorMessage, fieldErrors } from '../core/problem';
+import { ConfirmButton } from '../shared/confirm-button';
 
 /** Administration : invitations par e-mail et gestion des membres. */
 @Component({
   selector: 'app-admin-page',
-  imports: [FormsModule],
+  imports: [ConfirmButton, FormsModule],
   template: `
     <section class="j6n-container j6n-stack j6n-gap-6">
       <header class="j6n-stack j6n-gap-2">
@@ -107,6 +108,10 @@ import { errorMessage, fieldErrors } from '../core/problem';
 
       <section class="j6n-stack j6n-gap-4" aria-labelledby="members-title">
         <h2 id="members-title">Membres</h2>
+        <p class="j6n-muted">
+          Supprimer un compte prévient la personne par e-mail ; ses dépôts, ses parties publiées et
+          ses invitations passent à votre nom.
+        </p>
         <div class="j6n-table-wrap stack-table">
           <table class="j6n-table">
             <caption class="j6n-sr-only">
@@ -121,6 +126,7 @@ import { errorMessage, fieldErrors } from '../core/problem';
                 <th scope="col">Rôle</th>
                 <th scope="col">Dernière connexion</th>
                 <th scope="col">Accès</th>
+                <th scope="col"><span class="j6n-sr-only">Suppression</span></th>
               </tr>
             </thead>
             <tbody>
@@ -161,6 +167,15 @@ import { errorMessage, fieldErrors } from '../core/problem';
                       <span class="j6n-sr-only">Accès de {{ member.displayName }}</span>
                     </label>
                   </td>
+                  <td class="actions">
+                    @if (member.id !== me()?.id) {
+                      <app-confirm-button
+                        label="Supprimer"
+                        confirmLabel="Supprimer le compte"
+                        (confirmed)="remove(member)"
+                      />
+                    }
+                  </td>
                 </tr>
               }
             </tbody>
@@ -183,6 +198,9 @@ import { errorMessage, fieldErrors } from '../core/problem';
     }
     .inactive {
       opacity: 0.6;
+    }
+    .actions {
+      text-align: end;
     }
     .j6n-select {
       min-width: 11rem;
@@ -249,6 +267,18 @@ export class AdminPage implements OnInit {
     } catch (error) {
       this.error.set(errorMessage(error));
       await this.load(); // remet l'affichage en accord avec le serveur
+    }
+  }
+
+  protected async remove(member: Member): Promise<void> {
+    this.error.set('');
+    this.notice.set('');
+    try {
+      await this.admin.deleteMember(member.id);
+      this.members.update((list) => list.filter((item) => item.id !== member.id));
+      this.notice.set(`Le compte de ${member.displayName} est supprimé ; un e-mail l’en prévient.`);
+    } catch (error) {
+      this.error.set(errorMessage(error));
     }
   }
 

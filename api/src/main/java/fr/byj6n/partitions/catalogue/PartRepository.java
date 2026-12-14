@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 interface PartRepository extends JpaRepository<Part, UUID> {
@@ -26,4 +27,9 @@ interface PartRepository extends JpaRepository<Part, UUID> {
     List<Part> findByPieceId(UUID pieceId);
 
     long countByPieceId(UUID pieceId);
+
+    /** Parties publiées par {@code member}, attribuées à {@code heir}. */
+    @Modifying
+    @Query("update Part p set p.createdBy = :heir where p.createdBy = :member")
+    int reassign(UUID member, UUID heir);
 }

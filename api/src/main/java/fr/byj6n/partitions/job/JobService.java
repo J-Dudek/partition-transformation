@@ -1,5 +1,6 @@
 package fr.byj6n.partitions.job;
 
+import fr.byj6n.partitions.common.AfterCommit;
 import fr.byj6n.partitions.common.ApiException;
 import fr.byj6n.partitions.common.Texts;
 import fr.byj6n.partitions.config.AppProperties;
@@ -33,8 +34,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 @Service
@@ -435,12 +434,7 @@ public class JobService {
         List<String> folders = jobs.existsBySourcePath(job.getSourcePath())
                 ? List.of(job.resultFolder())
                 : List.of(job.resultFolder(), job.sourceFolder());
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                deleteFolders(folders);
-            }
-        });
+        AfterCommit.run(() -> deleteFolders(folders));
         return true;
     }
 
