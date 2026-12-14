@@ -93,6 +93,10 @@ Ports publiés sur 127.0.0.1 seulement, modifiables par `LOCAL_WEB_PORT`, `LOCAL
 `docker/volumes/` (ignoré par git), cookies sans HTTPS. Les cookies valent pour `localhost`
 quel que soit le port : une connexion sur :8088 vaut aussi pour :4200.
 
+`up` vérifie d'abord que les conteneurs joignent la base. Après un redémarrage du poste, le
+réseau Docker de la stack peut avoir perdu ses règles de pare-feu (ufw) : l'API ne trouve plus
+la base. Le script arrête alors la stack et recrée le réseau.
+
 ## Intégration continue
 
 `.github/workflows/ci.yml`, à chaque push et pull request :
