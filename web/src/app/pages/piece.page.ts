@@ -1,17 +1,18 @@
-import { Component, inject, input, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, input, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Orientation, ORIENTATIONS, Part, Piece } from '../core/api.models';
 import { AuthService } from '../core/auth.service';
 import { CatalogueService } from '../core/catalogue.service';
 import { dateLabel, orientationLabel, pagesLabel, pdfFileName } from '../core/labels';
+import { partGroups, voiceLabel } from '../core/part-groups';
 import { errorMessage } from '../core/problem';
 import { ConfirmButton } from '../shared/confirm-button';
 import { ScorePreview } from '../shared/score-preview';
 import { SharePdf } from '../shared/share-pdf';
 
 /**
- * Un morceau et ses parties : téléchargement du PDF A5 vertical ou horizontal, aperçu, retrait
- * (administrateur).
+ * Un morceau et ses parties, rangées par instrument (des aigus aux percussions) puis par voix :
+ * téléchargement du PDF A5 vertical ou horizontal, aperçu, retrait (administrateur).
  */
 @Component({
   selector: 'app-piece-page',
@@ -47,54 +48,59 @@ import { SharePdf } from '../shared/share-pdf';
         @if (piece.parts.length === 0) {
           <p class="j6n-muted">Ce morceau n'a plus de partie.</p>
         } @else {
-          <ul class="plain-list j6n-stack j6n-gap-3" role="list">
-            @for (part of piece.parts; track part.id) {
-              <li class="j6n-card part-row">
-                <div class="j6n-stack j6n-gap-1">
-                  <h2 class="j6n-card__title">{{ part.label }}</h2>
-                  <p class="j6n-card__meta">
-                    {{ formats(part) }} · publiée le {{ date(part.createdAt) }}
-                  </p>
-                </div>
-                <div class="j6n-row j6n-gap-2 actions">
-                  @for (orientation of orientations; track orientation) {
-                    <a
-                      class="j6n-btn j6n-btn--sm"
-                      [href]="pdfUrl(part, orientation)"
-                      [attr.download]="fileName(piece, part, orientation)"
-                      >PDF {{ orientationLabel(orientation) }}</a
-                    >
-                    <app-share-pdf
-                      small
-                      [url]="pdfUrl(part, orientation)"
-                      [fileName]="fileName(piece, part, orientation)"
-                      [label]="'Partager le PDF ' + orientationLabel(orientation)"
-                    />
-                  }
-                  <button
-                    type="button"
-                    class="j6n-btn j6n-btn--secondary j6n-btn--sm"
-                    [attr.aria-expanded]="previewed() === part.id"
-                    (click)="togglePreview(part)"
-                  >
-                    {{ previewed() === part.id ? 'Masquer' : 'Aperçu' }}
-                  </button>
-                  @if (isAdmin()) {
-                    <app-confirm-button
-                      label="Retirer"
-                      confirmLabel="Confirmer le retrait"
-                      (confirmed)="remove(part)"
-                    />
-                  }
-                </div>
-                @if (previewed() === part.id) {
-                  <div class="preview">
-                    <app-score-preview [musicXml]="previewXml()" />
-                  </div>
+          @for (group of groups(); track group.instrument) {
+            <section class="j6n-card instrument" [attr.aria-labelledby]="'instrument-' + $index">
+              <h2 class="j6n-card__title" [id]="'instrument-' + $index">{{ group.name }}</h2>
+              <ul class="plain-list voices" role="list">
+                @for (part of group.parts; track part.id) {
+                  <li class="part-row">
+                    <div class="j6n-stack j6n-gap-1">
+                      <h3 class="voice">{{ voiceLabel(part) }}</h3>
+                      <p class="j6n-card__meta">
+                        {{ formats(part) }} · publiée le {{ date(part.createdAt) }}
+                      </p>
+                    </div>
+                    <div class="j6n-row j6n-gap-2 actions">
+                      @for (orientation of orientations; track orientation) {
+                        <a
+                          class="j6n-btn j6n-btn--sm"
+                          [href]="pdfUrl(part, orientation)"
+                          [attr.download]="fileName(piece, part, orientation)"
+                          >PDF {{ orientationLabel(orientation) }}</a
+                        >
+                        <app-share-pdf
+                          small
+                          [url]="pdfUrl(part, orientation)"
+                          [fileName]="fileName(piece, part, orientation)"
+                          [label]="'Partager le PDF ' + orientationLabel(orientation)"
+                        />
+                      }
+                      <button
+                        type="button"
+                        class="j6n-btn j6n-btn--secondary j6n-btn--sm"
+                        [attr.aria-expanded]="previewed() === part.id"
+                        (click)="togglePreview(part)"
+                      >
+                        {{ previewed() === part.id ? 'Masquer' : 'Aperçu' }}
+                      </button>
+                      @if (isAdmin()) {
+                        <app-confirm-button
+                          label="Retirer"
+                          confirmLabel="Confirmer le retrait"
+                          (confirmed)="remove(part)"
+                        />
+                      }
+                    </div>
+                    @if (previewed() === part.id) {
+                      <div class="preview">
+                        <app-score-preview [musicXml]="previewXml()" />
+                      </div>
+                    }
+                  </li>
                 }
-              </li>
-            }
-          </ul>
+              </ul>
+            </section>
+          }
         }
       } @else if (!error()) {
         <div class="j6n-skeleton" style="height: 8rem" aria-label="Chargement"></div>
@@ -102,11 +108,27 @@ import { SharePdf } from '../shared/share-pdf';
     </section>
   `,
   styles: `
+    .instrument {
+      display: grid;
+      gap: var(--j6n-space-2);
+    }
+    .voices > li + li {
+      border-block-start: 1px solid var(--j6n-border);
+    }
+    .voices > li:last-child {
+      padding-block-end: 0;
+    }
+    .voice {
+      margin: 0;
+      font-size: var(--j6n-text-base);
+      font-weight: 600;
+    }
     .part-row {
       display: grid;
       grid-template-columns: 1fr auto;
       gap: var(--j6n-space-3, 0.75rem);
       align-items: center;
+      padding-block: var(--j6n-space-3);
     }
     .preview {
       grid-column: 1 / -1;
@@ -132,9 +154,19 @@ export class PiecePage implements OnInit {
   protected readonly date = dateLabel;
   protected readonly orientations = ORIENTATIONS;
   protected readonly orientationLabel = orientationLabel;
+  protected readonly voiceLabel = voiceLabel;
+  /** Nom de chaque instrument du catalogue ; sans lui, celui de la partie. */
+  private readonly names = signal<ReadonlyMap<string, string>>(new Map());
+  protected readonly groups = computed(() => partGroups(this.piece()?.parts ?? [], this.names()));
 
   ngOnInit(): void {
     void this.load();
+    this.catalogue
+      .allInstruments()
+      .then((instruments) =>
+        this.names.set(new Map(instruments.map(({ key, name }) => [key, name]))),
+      )
+      .catch(() => undefined);
   }
 
   protected pdfUrl(part: Part, orientation: Orientation): string {

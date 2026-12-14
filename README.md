@@ -5,7 +5,8 @@ téléphone), l'application **reconnaît la musique**, la **contrôle**, la **re
 vertical et en horizontal, en occupant au mieux la page (en-tête sur une ligne : titre, compositeur,
 instrument et pupitre),
 peut la **transposer** pour un autre instrument, puis la range dans un **catalogue réservé aux
-membres**, où chacun télécharge le sens qui convient à sa lyre. Avant de publier, on peut
+membres** : la liste des morceaux, puis pour chacun ses parties rangées par instrument et par
+voix, où chacun télécharge le sens qui convient à sa lyre. Avant de publier, on peut
 **ajuster la mise en page** (taille de la musique, espace entre les lignes, mesures par ligne) avec
 un aperçu fidèle dans le navigateur. Accès par invitation et connexion
 par lien magique, sans mot de passe. Sans compte, on peut aussi **essayer** sur une partition :

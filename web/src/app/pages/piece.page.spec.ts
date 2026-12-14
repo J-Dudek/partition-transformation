@@ -14,7 +14,15 @@ describe('PiecePage', () => {
       `/api/parts/${id}/pdf?orientation=${orientation}`,
     partMusicXml: vi.fn(),
     deletePart: vi.fn(),
+    allInstruments: vi.fn(),
   };
+
+  beforeEach(() => {
+    catalogue.allInstruments.mockResolvedValue([
+      { key: 'clarinette-sib', name: 'Clarinette Sib', tonality: 'Sib', transposable: true },
+      { key: 'trompette-sib', name: 'Trompette Sib', tonality: 'Sib', transposable: true },
+    ]);
+  });
 
   async function open() {
     TestBed.configureTestingModule({
@@ -53,6 +61,32 @@ describe('PiecePage', () => {
         file: 'Marche - Trompette Sib 2 (horizontal).pdf',
       },
     ]);
+  });
+
+  it('range les parties par instrument, puis par voix', async () => {
+    catalogue.piece.mockResolvedValue(
+      piece({
+        parts: [
+          part({ id: 'cl1', instrument: 'clarinette-sib', pupitre: 1, label: 'Clarinette Sib 1' }),
+          part({ id: 'cl2', instrument: 'clarinette-sib', pupitre: 2, label: 'Clarinette Sib 2' }),
+          part({ id: 'tp1', instrument: 'trompette-sib', pupitre: 1, label: 'Trompette Sib 1' }),
+        ],
+      }),
+    );
+    const element = await open();
+
+    const sections = [...element.querySelectorAll('section[aria-labelledby]')].map((section) => [
+      section.querySelector('h2')!.textContent!.trim(),
+      [...section.querySelectorAll('h3')].map((voice) => voice.textContent!.trim()),
+    ]);
+    expect(sections).toEqual([
+      ['Clarinette Sib', ['1re voix', '2e voix']],
+      ['Trompette Sib', ['1re voix']],
+    ]);
+    // le fichier garde le nom complet de la partie
+    expect(element.querySelector('a[download]')!.getAttribute('download')).toBe(
+      'Marche - Clarinette Sib 1 (vertical).pdf',
+    );
   });
 
   it('accorde le nombre de pages de chaque sens', async () => {
