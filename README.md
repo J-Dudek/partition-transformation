@@ -24,6 +24,9 @@ les publier toutes d'un coup, télécharger leurs PDF en une archive ZIP ou supp
 entier.
 La page de relecture compare en plein écran la gravure et l'original (redressé, découpé à la
 partie), côte à côte ; Échap ou « Quitter » ramène à la page.
+L'aperçu des notes reconnues s'écoute (Web Audio, au tempo écrit ou plus lent) : la mesure jouée
+est surlignée, et un appui sur une mesure fait écouter à partir d'elle. Une fausse note ou un
+rythme faux s'entend plus vite qu'il ne se voit.
 Le membre qui dépose peut demander un courriel à la fin du traitement : il ferme la page et
 revient par le lien quand la partition est prête (ou que le traitement a échoué).
 À côté de chaque PDF, un bouton de partage le confie au menu de partage du téléphone ou de
