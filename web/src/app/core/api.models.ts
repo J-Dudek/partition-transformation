@@ -180,6 +180,8 @@ export interface JobState {
 
 export interface Job extends JobState {
   id: string;
+  /** Nom du membre qui a déposé la partition. */
+  submitterName: string | null;
   /** Le membre recevra un courriel à la fin du traitement. */
   notifyByEmail: boolean;
   /** Partie du catalogue issue de ce traitement, une fois publiée. */

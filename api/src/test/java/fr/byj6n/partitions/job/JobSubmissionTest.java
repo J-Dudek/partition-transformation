@@ -152,11 +152,41 @@ class JobSubmissionTest extends ApiTest {
         UUID second = submitted(lea, Map.of("title", "Second"));
         submitted(sessionFor(fixtures.musician("paul@fanfare.test")), Map.of("title", "Autre"));
 
-        assertThat(mvc.get().uri(ApiPaths.JOBS).cookie(lea))
+        MvcTestResult list = mvc.get().uri(ApiPaths.JOBS).cookie(lea).exchange();
+
+        assertThat(list)
                 .bodyJson()
                 .extractingPath("$[*].id")
                 .asArray()
                 .containsExactly(second.toString(), first.toString());
+        assertThat(list)
+                .bodyJson()
+                .extractingPath("$[*].submitterName")
+                .asArray()
+                .containsExactly("lea", "lea");
+    }
+
+    @Test
+    void un_administrateur_liste_les_depots_de_tous_les_membres_sans_les_essais() {
+        UUID fromLea = submitted(lea, Map.of("title", "Premier"));
+        clock.advance(Duration.ofMinutes(1));
+        UUID fromPaul = submitted(sessionFor(fixtures.musician("paul@baz.test")), Map.of("title", "Second"));
+        clock.advance(Duration.ofMinutes(1));
+        assertThat(submitPublic("198.51.100.7", SCORE, Map.of())).hasStatus(HttpStatus.CREATED);
+        Cookie admin = sessionFor(fixtures.admin("chef@baz.test"));
+
+        MvcTestResult list = mvc.get().uri(ApiPaths.JOBS).cookie(admin).exchange();
+
+        assertThat(list)
+                .bodyJson()
+                .extractingPath("$[*].id")
+                .asArray()
+                .containsExactly(fromPaul.toString(), fromLea.toString());
+        assertThat(list)
+                .bodyJson()
+                .extractingPath("$[*].submitterName")
+                .asArray()
+                .containsExactly("paul", "lea");
     }
 
     @Test
@@ -181,7 +211,11 @@ class JobSubmissionTest extends ApiTest {
         UUID id = submitted(lea, TRUMPET_2);
         Cookie admin = sessionFor(fixtures.admin("chef@fanfare.test"));
 
-        assertThat(mvc.get().uri(ApiPaths.JOBS + "/" + id).cookie(admin)).hasStatusOk();
+        assertThat(mvc.get().uri(ApiPaths.JOBS + "/" + id).cookie(admin))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.submitterName")
+                .isEqualTo("lea");
     }
 
     @Test

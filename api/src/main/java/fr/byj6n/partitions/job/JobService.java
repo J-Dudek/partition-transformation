@@ -6,6 +6,7 @@ import fr.byj6n.partitions.config.AppProperties;
 import fr.byj6n.partitions.instrument.Instrument;
 import fr.byj6n.partitions.instrument.InstrumentCatalogue;
 import fr.byj6n.partitions.member.MemberIdentity;
+import fr.byj6n.partitions.member.MemberService;
 import fr.byj6n.partitions.member.Role;
 import fr.byj6n.partitions.security.SecretToken;
 import fr.byj6n.partitions.storage.Download;
@@ -22,6 +23,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -68,6 +70,7 @@ public class JobService {
 
     private final ProcessingJobRepository jobs;
     private final Publications publications;
+    private final MemberService members;
     private final WorkerJson worker;
     private final EngravingRules engravingRules;
     private final InstrumentCatalogue instruments;
@@ -78,6 +81,7 @@ public class JobService {
     JobService(
             ProcessingJobRepository jobs,
             Publications publications,
+            MemberService members,
             WorkerJson worker,
             EngravingRules engravingRules,
             InstrumentCatalogue instruments,
@@ -86,6 +90,7 @@ public class JobService {
             Clock clock) {
         this.jobs = jobs;
         this.publications = publications;
+        this.members = members;
         this.worker = worker;
         this.engravingRules = engravingRules;
         this.instruments = instruments;
@@ -108,7 +113,7 @@ public class JobService {
                         actor.id(),
                         Boolean.TRUE.equals(form.notifyByEmail()),
                         clock.instant()));
-        return toDto(job, Map.of(), List.of(job));
+        return toDto(job, Map.of(), List.of(job), Map.of(actor.id(), actor.displayName()));
     }
 
     /**
@@ -172,21 +177,25 @@ public class JobService {
         return purged;
     }
 
+    /** Dépôts du plus récent au plus ancien : ceux du membre, ceux de tous les membres pour un administrateur. */
     public List<JobDto> recent(MemberIdentity actor) {
-        List<ProcessingJob> recent =
-                jobs.findBySubmittedByOrderByCreatedAtDescPartNumberAsc(actor.id(), Limit.of(RECENT_JOBS));
+        Limit limit = Limit.of(RECENT_JOBS);
+        List<ProcessingJob> recent = actor.role() == Role.ADMIN
+                ? jobs.findBySubmittedByIsNotNullOrderByCreatedAtDescPartNumberAsc(limit)
+                : jobs.findBySubmittedByOrderByCreatedAtDescPartNumberAsc(actor.id(), limit);
         Map<String, List<ProcessingJob>> files = partsByFile(recent);
         Map<UUID, UUID> published = publications.partIdsByJob(
                 ids(files.values().stream().flatMap(List::stream).toList()));
+        Map<UUID, String> submitters = members.displayNames(submitters(recent));
         return recent.stream()
-                .map(job -> toDto(job, published, files.getOrDefault(job.getSourcePath(), List.of(job))))
+                .map(job -> toDto(job, published, files.getOrDefault(job.getSourcePath(), List.of(job)), submitters))
                 .toList();
     }
 
     public JobDto get(MemberIdentity actor, UUID id) {
         ProcessingJob job = findVisible(actor, id);
         List<ProcessingJob> file = fileParts(job);
-        return toDto(job, publications.partIdsByJob(ids(file)), file);
+        return toDto(job, publications.partIdsByJob(ids(file)), file, members.displayNames(submitters(List.of(job))));
     }
 
     /** Parties tirées du même fichier qu'un traitement visible par ce membre, celui-ci compris, dans leur ordre. */
@@ -474,8 +483,12 @@ public class JobService {
         return listed.stream().map(ProcessingJob::getId).toList();
     }
 
-    /** @param published partie du catalogue de chaque traitement publié */
-    private JobDto toDto(ProcessingJob job, Map<UUID, UUID> published, List<ProcessingJob> fileParts) {
+    /**
+     * @param published partie du catalogue de chaque traitement publié
+     * @param submitters nom affiché des membres, par identifiant, dont l'auteur de ce dépôt
+     */
+    private JobDto toDto(
+            ProcessingJob job, Map<UUID, UUID> published, List<ProcessingJob> fileParts, Map<UUID, String> submitters) {
         return new JobDto(
                 job.getId(),
                 job.getStatus(),
@@ -490,7 +503,21 @@ public class JobService {
                 job.getFinishedAt(),
                 published.get(job.getId()),
                 job.getPartNumber(),
-                fileParts.stream().map(part -> filePart(part, published)).toList());
+                fileParts.stream().map(part -> filePart(part, published)).toList(),
+                submitterName(job, submitters));
+    }
+
+    /** Membres qui ont déposé ces traitements (les essais sans compte n'en ont pas). */
+    private static Set<UUID> submitters(List<ProcessingJob> jobs) {
+        return jobs.stream()
+                .map(ProcessingJob::getSubmittedBy)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+    }
+
+    private static @Nullable String submitterName(ProcessingJob job, Map<UUID, String> submitters) {
+        UUID submitter = job.getSubmittedBy();
+        return submitter == null ? null : submitters.get(submitter);
     }
 
     private JobDto.FilePart filePart(ProcessingJob part, Map<UUID, UUID> published) {

@@ -3,7 +3,8 @@
 # pyright: reportUnknownArgumentType=false
 """Étape `render_pdf` : assemble les pages gravées en un PDF au format de page.
 
-Chaque page SVG est convertie en PDF vectoriel (cairosvg), posée sur une page A5, puis
+Chaque page SVG est convertie en PDF vectoriel (cairosvg, les signes musicaux écrits en texte
+étant d'abord remplacés par leur tracé : voir `music_text`), posée sur une page A5, puis
 reçoit l'en-tête et, s'il y a plusieurs pages, leur numéro. L'en-tête tient sur une ligne :
 le titre en grand à gauche ; à l'extrême droite l'instrument et le pupitre, précédés du
 compositeur en plus petit.
@@ -21,6 +22,7 @@ from pipeline.config import DEFAULT_CONFIG, PipelineConfig, mm_to_pt
 from pipeline.errors import RenderError
 from pipeline.layout import LayoutResult
 from pipeline.metadata import ScoreMetadata
+from pipeline.music_text import outline_music_text
 
 SvgToPdf = Callable[[str], bytes]
 
@@ -101,7 +103,7 @@ class RenderedPdf:
 
 def cairo_svg_to_pdf(svg: str) -> bytes:
     """Convertisseur réel : SVG de Verovio → PDF vectoriel d'une page."""
-    data = cairosvg.svg2pdf(bytestring=svg.encode("utf-8"))
+    data = cairosvg.svg2pdf(bytestring=outline_music_text(svg).encode("utf-8"))
     if data is None:
         raise ValueError("cairosvg n'a rien produit")
     return data
