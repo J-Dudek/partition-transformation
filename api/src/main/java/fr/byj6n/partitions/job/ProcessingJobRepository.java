@@ -19,6 +19,11 @@ interface ProcessingJobRepository extends JpaRepository<ProcessingJob, UUID> {
     /** Dépôts de tous les membres, sans les essais sans compte, dans le même ordre. */
     List<ProcessingJob> findBySubmittedByIsNotNullOrderByCreatedAtDescPartNumberAsc(Limit limit);
 
+    /** Dépôts de {@code member} confiés à {@code heir}. */
+    @Modifying
+    @Query(value = "UPDATE processing_job SET submitted_by = :heir WHERE submitted_by = :member", nativeQuery = true)
+    int reassign(UUID member, UUID heir);
+
     /** Parties de ces fichiers déposés, chacune dans leur ordre. */
     List<ProcessingJob> findBySourcePathInOrderByPartNumberAsc(Collection<String> sourcePaths);
 

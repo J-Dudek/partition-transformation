@@ -1,0 +1,5 @@
+# Produits par generer.sh
+data/
+shots/
+out/
+serve.log

@@ -28,4 +28,9 @@ interface InvitationRepository extends JpaRepository<Invitation, UUID> {
     @Modifying
     @Query("delete from Invitation i where i.acceptedAt is null and i.expiresAt <= :now")
     int deleteExpired(Instant now);
+
+    /** Invitations envoyées par {@code member}, attribuées à {@code heir}. */
+    @Modifying
+    @Query("update Invitation i set i.invitedBy = :heir where i.invitedBy = :member")
+    int reassign(UUID member, UUID heir);
 }

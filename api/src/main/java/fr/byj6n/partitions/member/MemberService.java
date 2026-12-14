@@ -1,6 +1,10 @@
 package fr.byj6n.partitions.member;
 
+import fr.byj6n.partitions.common.AfterCommit;
 import fr.byj6n.partitions.common.ApiException;
+import fr.byj6n.partitions.mail.Mail;
+import fr.byj6n.partitions.mail.MailDispatcher;
+import fr.byj6n.partitions.mail.MailTemplates;
 import java.time.Clock;
 import java.util.Collection;
 import java.util.List;
@@ -18,14 +22,27 @@ public class MemberService {
     static final String NOT_FOUND = "Ce membre n'existe pas.";
     public static final String ALREADY_MEMBER = "Cette personne est déjà membre.";
     static final String SELF_UPDATE = "Vous ne pouvez pas modifier votre propre compte.";
+    static final String SELF_DELETE = "Vous ne pouvez pas supprimer votre propre compte.";
 
     private final MemberRepository members;
     private final MemberSessions sessions;
+    private final List<MemberHandover> handovers;
+    private final MailTemplates templates;
+    private final MailDispatcher mails;
     private final Clock clock;
 
-    MemberService(MemberRepository members, MemberSessions sessions, Clock clock) {
+    MemberService(
+            MemberRepository members,
+            MemberSessions sessions,
+            List<MemberHandover> handovers,
+            MailTemplates templates,
+            MailDispatcher mails,
+            Clock clock) {
         this.members = members;
         this.sessions = sessions;
+        this.handovers = handovers;
+        this.templates = templates;
+        this.mails = mails;
         this.clock = clock;
     }
 
@@ -94,6 +111,23 @@ public class MemberService {
             sessions.closeAll(member.getEmail());
         }
         return MemberDto.from(member);
+    }
+
+    /**
+     * Supprime le compte et ferme ses sessions ; ses dépôts, ses parties publiées et ses invitations passent à
+     * l'administrateur qui le supprime. Le membre en est prévenu par e-mail, une fois la suppression validée.
+     */
+    @Transactional
+    public void delete(MemberIdentity actor, UUID id) {
+        if (actor.id().equals(id)) {
+            throw ApiException.forbidden(SELF_DELETE);
+        }
+        Member member = find(id);
+        handovers.forEach(handover -> handover.handOver(id, actor.id()));
+        members.delete(member);
+        sessions.closeAll(member.getEmail());
+        Mail mail = templates.accountDeleted(member.getEmail(), member.getDisplayName(), actor.displayName());
+        AfterCommit.run(() -> mails.dispatch(mail));
     }
 
     private Member find(UUID id) {

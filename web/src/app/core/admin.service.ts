@@ -17,6 +17,11 @@ export class AdminService {
     );
   }
 
+  /** Supprime le compte ; ses dépôts, ses parties et ses invitations passent à l'administrateur. */
+  deleteMember(id: string): Promise<unknown> {
+    return firstValueFrom(this.http.delete(`/api/members/${encodeURIComponent(id)}`));
+  }
+
   invitations(): Promise<Invitation[]> {
     return firstValueFrom(this.http.get<Invitation[]>('/api/invitations'));
   }

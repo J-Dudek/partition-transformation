@@ -1,0 +1,11 @@
+{
+  "name": "partition-guides",
+  "private": true,
+  "description": "Guides PDF du musicien et de l'administrateur : captures de l'interface et mise en page",
+  "scripts": {
+    "guides": "./generer.sh"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^24.43.1"
+  }
+}

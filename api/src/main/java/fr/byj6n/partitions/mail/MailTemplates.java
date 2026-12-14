@@ -62,6 +62,19 @@ public class MailTemplates {
         return new Mail(email, inviterName + " vous invite sur " + properties.name(), body);
     }
 
+    /** Compte supprimé par un administrateur, nommé pour qu'on sache à qui s'adresser. */
+    public Mail accountDeleted(String email, String displayName, String deletedBy) {
+        String body = """
+                Bonjour %s,
+
+                %s a supprimé votre compte sur %s : vous ne pouvez plus vous y connecter.
+
+                Les partitions que vous avez déposées restent à l'orchestre.
+                Si c'est une erreur, demandez une nouvelle invitation à %s.
+                """.formatted(displayName, deletedBy, properties.name(), deletedBy);
+        return new Mail(email, "Votre compte a été supprimé — " + properties.name(), body);
+    }
+
     /** Partie prête annoncée par e-mail, à relire si la reconnaissance a signalé des passages douteux. */
     public record ReadyPart(String label, boolean needsReview) {}
 

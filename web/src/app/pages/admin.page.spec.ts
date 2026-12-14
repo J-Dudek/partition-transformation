@@ -13,6 +13,7 @@ describe('AdminPage', () => {
     invite: vi.fn(),
     revoke: vi.fn(),
     updateMember: vi.fn(),
+    deleteMember: vi.fn(),
   };
 
   async function open() {
@@ -32,6 +33,7 @@ describe('AdminPage', () => {
     admin.invitations.mockReset().mockResolvedValue([]);
     admin.invite.mockReset();
     admin.updateMember.mockReset();
+    admin.deleteMember.mockReset().mockResolvedValue(null);
     admin.revoke.mockReset().mockResolvedValue(null);
   });
 
@@ -86,5 +88,44 @@ describe('AdminPage', () => {
     await fixture.whenStable();
     expect(admin.updateMember).toHaveBeenCalledWith(MUSICIAN.id, { active: false });
     expect(element.querySelector('tr.inactive')).not.toBeNull();
+  });
+
+  function buttons(element: HTMLElement, label: string): HTMLButtonElement[] {
+    return Array.from(element.querySelectorAll('button')).filter(
+      (button) => button.textContent?.trim() === label,
+    );
+  }
+
+  async function deleteMusician(fixture: { whenStable(): Promise<unknown> }, element: HTMLElement) {
+    buttons(element, 'Supprimer')[0].click();
+    await fixture.whenStable();
+    buttons(element, 'Supprimer le compte')[0].click();
+    await fixture.whenStable();
+  }
+
+  it('supprime le compte d’un membre après confirmation, sans proposer le sien', async () => {
+    const { fixture, element } = await open();
+    expect(buttons(element, 'Supprimer')).toHaveLength(1);
+    expect(element.textContent).toContain('prévient la personne par e-mail');
+
+    await deleteMusician(fixture, element);
+
+    expect(admin.deleteMember).toHaveBeenCalledWith(MUSICIAN.id);
+    expect(element.querySelector(`#role-${MUSICIAN.id}`)).toBeNull();
+    expect(element.textContent).toContain(
+      'Le compte de Léa est supprimé ; un e-mail l’en prévient.',
+    );
+  });
+
+  it('garde le membre si la suppression est refusée', async () => {
+    admin.deleteMember.mockRejectedValue(
+      new HttpErrorResponse({ status: 403, error: { detail: 'Action réservée.' } }),
+    );
+    const { fixture, element } = await open();
+
+    await deleteMusician(fixture, element);
+
+    expect(element.textContent).toContain('Action réservée.');
+    expect(element.querySelector(`#role-${MUSICIAN.id}`)).not.toBeNull();
   });
 });
