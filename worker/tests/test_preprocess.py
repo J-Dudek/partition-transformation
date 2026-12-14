@@ -17,7 +17,7 @@ from pipeline.preprocess import (
     normalize_illumination,
     preprocess,
 )
-from tests.builders import StaffSpec, staff_image
+from tests.builders import StaffSpec, decode_image, staff_image
 
 
 def _page(spec: StaffSpec, index: int = 0) -> PageImage:
@@ -122,6 +122,33 @@ def test_une_trop_grande_image_est_reduite_meme_si_l_interligne_convient(
     page = preprocess([_page(StaffSpec(interline=20))], config=limited).pages[0]
     assert page.pixels.size <= limited.omr_max_pixels
     assert page.resize_factor < 1.0
+
+
+def _original(page: PreprocessedPage) -> NDArray[np.uint8]:
+    return decode_image(page.original)
+
+
+def test_chaque_partie_de_la_page_garde_son_original_redresse_et_reduit(
+    config: PipelineConfig,
+) -> None:
+    small = dataclasses.replace(config, original_preview_width_px=500)
+    spec = StaffSpec(interline=22, staves=4, angle_deg=3.0)
+    pages = preprocess([_stacked_page(spec, copies=2, gap=400)], config=small).pages
+    originals = [_original(page) for page in pages]
+    assert [original.shape[1] for original in originals] == [500, 500]
+    for page, original in zip(pages, originals, strict=True):
+        # même cadrage que l'image reconnue, portées droites, en niveaux de gris
+        height, width = page.pixels.shape
+        assert original.shape[0] == pytest.approx(500 * height / width, abs=2)
+        assert estimate_skew(binarize(original)) == pytest.approx(0.0, abs=0.2)
+        assert len(np.unique(original)) > 2
+
+
+def test_un_original_plus_etroit_que_l_apercu_n_est_pas_agrandi(config: PipelineConfig) -> None:
+    spec = StaffSpec(width=800, height=600, staves=2)
+    page = preprocess([_page(spec)], config=config).pages[0]
+    assert config.original_preview_width_px > spec.width
+    assert _original(page).shape == (spec.height, spec.width)
 
 
 def test_les_portees_d_une_page_sont_reperees() -> None:

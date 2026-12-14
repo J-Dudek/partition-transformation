@@ -3,9 +3,11 @@
 Deux paquets :
 
 - `pipeline/` : traitement d'une partition, `ingest` → `preprocess` → `omr` → `split` →
-  `validate` → `metadata` → `transpose` → `layout` → `render_pdf`, enchaînées par
+  `validate` → `collate` → `metadata` → `transpose` → `layout` → `render_pdf`, enchaînées par
   `pipeline/process.py` ; `split` sépare les parties d'un fichier qui en enchaîne plusieurs
-  (une par instrument ou pupitre), chacune poursuivant seule les étapes suivantes ;
+  (une par instrument ou pupitre), et celles d'un conducteur, chacune poursuivant seule les
+  étapes suivantes, et `collate` combine mesure par mesure les
+  exemplaires d'une partie imprimée plusieurs fois ;
 - `jobs/` : service qui réclame les traitements dans PostgreSQL (`SELECT … FOR UPDATE SKIP
   LOCKED`, réveil par `LISTEN/NOTIFY`), lit les dépôts et range les résultats sur le volume
   partagé avec l'API.

@@ -1,21 +1,80 @@
 package fr.byj6n.partitions.storage;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 
-/** Fichier d'une partie, nommé « Titre - Instrument pupitre (vertical).pdf » ou « … .musicxml ». */
-public record Download(Resource content, FileKind kind, String filename) {
+/**
+ * Fichier d'une partie, nommé « Titre - Instrument pupitre (vertical).pdf », « … .musicxml » ou
+ * « … (original 2).jpg », ou archive de plusieurs, nommée « Titre.zip ».
+ */
+public record Download(Resource content, MediaType mediaType, String filename) {
 
     private static final String FORBIDDEN_IN_FILENAMES = "[\\\\/:*?\"<>|\\p{Cntrl}]";
+    private static final MediaType ZIP = MediaType.parseMediaType("application/zip");
 
     public static Download of(Resource content, FileKind kind, String title, String partLabel) {
-        String base = (title + " - " + partLabel)
-                .replaceAll(FORBIDDEN_IN_FILENAMES, "_")
-                .strip();
-        return new Download(content, kind, base + kind.qualifier() + "." + kind.extension());
+        return named(content, kind.mediaType(), title, partLabel, kind.qualifier() + "." + kind.extension());
+    }
+
+    /** Page de l'original d'où vient la partie, à comparer avec la gravure. */
+    public static Download originalPage(Resource content, int page, String title, String partLabel) {
+        return named(content, MediaType.IMAGE_JPEG, title, partLabel, " (original " + page + ").jpg");
+    }
+
+    /**
+     * Archive ZIP de ces fichiers, dans leur ordre ; deux fichiers de même nom (deux parties au même
+     * libellé) sont numérotés plutôt que de s'écraser.
+     */
+    public static Download archive(List<Download> files, String title) {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        Set<String> names = new HashSet<>();
+        try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
+            for (Download file : files) {
+                zip.putNextEntry(new ZipEntry(unique(file.filename(), names)));
+                try (InputStream content = file.content().getInputStream()) {
+                    content.transferTo(zip);
+                }
+                zip.closeEntry();
+            }
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
+        return new Download(new ByteArrayResource(bytes.toByteArray()), ZIP, safe(title) + ".zip");
+    }
+
+    private static Download named(
+            Resource content, MediaType mediaType, String title, String partLabel, String suffix) {
+        return new Download(content, mediaType, safe(title + " - " + partLabel) + suffix);
+    }
+
+    private static String safe(String name) {
+        return name.replaceAll(FORBIDDEN_IN_FILENAMES, "_").strip();
+    }
+
+    /** « Nom.pdf », sinon « Nom 2.pdf », « Nom 3.pdf »… : le premier que {@code taken} n'a pas encore. */
+    private static String unique(String filename, Set<String> taken) {
+        int dot = filename.lastIndexOf('.');
+        String stem = filename.substring(0, dot);
+        String extension = filename.substring(dot);
+        String candidate = filename;
+        for (int number = 2; !taken.add(candidate); number++) {
+            candidate = stem + " " + number + extension;
+        }
+        return candidate;
     }
 
     /** Affiché par le navigateur (aperçu, impression), téléchargeable sous son nom. */
@@ -24,7 +83,7 @@ public record Download(Resource content, FileKind kind, String filename) {
                 .filename(filename, StandardCharsets.UTF_8)
                 .build();
         return ResponseEntity.ok()
-                .contentType(kind.mediaType())
+                .contentType(mediaType)
                 .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
                 .body(content);
     }

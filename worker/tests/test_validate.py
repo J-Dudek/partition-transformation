@@ -1,13 +1,21 @@
 import dataclasses
+from xml.etree import ElementTree
 
 import pytest
-from music21 import note
+from music21 import clef, meter, note, stream
 
 from pipeline.config import PipelineConfig
 from pipeline.errors import ValidationError
-from pipeline.musicxml import measures_in, notes_in, parse_score
+from pipeline.musicxml import (
+    append,
+    export_score,
+    measures_in,
+    notes_in,
+    parse_score,
+    text_expressions,
+)
 from pipeline.validate import Issue, Severity, validate
-from tests.builders import build_score_xml
+from tests.builders import build_score_xml, with_octave_shifts
 
 
 def _codes(issues: tuple[Issue, ...]) -> list[str]:
@@ -40,6 +48,31 @@ def test_une_mesure_incomplete_est_signalee(config: PipelineConfig) -> None:
     assert "Mesure 4" in issue.message
     assert "4/4" in issue.message
     assert not report.needs_review
+
+
+def test_une_premiere_mesure_trop_longue_est_signalee(config: PipelineConfig) -> None:
+    # son chiffrage est dans la mesure elle-même
+    report = validate([build_score_xml(overfull_measures=[1])], config=config)
+    assert [(issue.code, issue.measure) for issue in report.issues] == [("duree-mesure", 1)]
+
+
+def test_une_mesure_qui_change_de_chiffrage_se_mesure_au_nouveau(config: PipelineConfig) -> None:
+    part = stream.Part()
+    part.partName = "Trompette Sib 1"
+    for number, signature in enumerate(("4/4", None, "3/4", None, "3/4"), start=1):
+        measure = stream.Measure(number=number)
+        if number == 1:
+            append(measure, clef.TrebleClef())
+        if signature:
+            append(measure, meter.TimeSignature(signature))
+        for _ in range(4 if number <= 2 else 3):
+            append(measure, note.Note("C5", quarterLength=1.0))
+        append(part, measure)
+    score = stream.Score([part])
+
+    report = validate([export_score(score)], config=config)
+
+    assert report.issues == ()
 
 
 def test_une_mesure_trop_pleine_est_signalee(config: PipelineConfig) -> None:
@@ -82,6 +115,93 @@ def test_une_note_hors_tessiture_est_signalee(config: PipelineConfig) -> None:
         ("note-improbable", 1),
         ("note-improbable", 2),
     ]
+
+
+def _pitches(musicxml: str) -> list[str]:
+    return [n.nameWithOctave for n in notes_in(parse_score(musicxml)) if isinstance(n, note.Note)]
+
+
+def test_une_indication_d_octave_jamais_refermee_est_ignoree(config: PipelineConfig) -> None:
+    # Audiveris lit le numéro de mesure « 8 » imprimé au-dessus de la portée comme un « 8va »
+    # qu'il ne referme jamais : toute la suite serait gravée une octave trop bas.
+    original = build_score_xml(measures=8)
+    report = validate([with_octave_shifts(original, {5: "down"})], config=config)
+
+    assert "octave-shift" not in report.musicxml
+    assert _pitches(report.musicxml) == _pitches(original)  # hauteurs imprimées, inchangées
+    [issue] = report.issues
+    assert (issue.severity, issue.code, issue.measure, issue.part) == (
+        Severity.WARNING,
+        "octave-incomplete",
+        5,
+        "Trompette Sib 1",
+    )
+    assert "Mesure 5" in issue.message
+    assert not report.needs_review
+
+
+def test_une_fin_d_octave_sans_debut_est_ignoree(config: PipelineConfig) -> None:
+    xml = with_octave_shifts(build_score_xml(measures=8), {3: "continue", 4: "stop"})
+    report = validate([xml], config=config)
+    assert "octave-shift" not in report.musicxml
+    assert [(issue.code, issue.measure) for issue in report.issues] == [
+        ("octave-incomplete", 3),
+        ("octave-incomplete", 4),
+    ]
+
+
+def test_une_indication_d_octave_refermee_est_gardee(config: PipelineConfig) -> None:
+    xml = with_octave_shifts(build_score_xml(measures=8), {3: "down", 4: "continue", 5: "stop"})
+    report = validate([xml], config=config)
+    assert report.musicxml == xml
+    assert report.issues == ()
+
+
+def test_une_indication_d_octave_relancee_sans_fin_est_ignoree(config: PipelineConfig) -> None:
+    xml = with_octave_shifts(build_score_xml(measures=8), {2: "up", 6: "down", 7: "stop"})
+    report = validate([xml], config=config)
+    assert report.musicxml.count("<octave-shift") == 2
+    assert [(issue.code, issue.measure) for issue in report.issues] == [("octave-incomplete", 2)]
+
+
+def _texts(musicxml: str) -> list[str]:
+    return [str(text.content) for text in text_expressions(parse_score(musicxml))]
+
+
+def test_les_textes_sans_lettre_lus_au_dessus_de_la_portee_sont_retires(
+    config: PipelineConfig,
+) -> None:
+    # numéros de mesure et débris de tirets lus par l'OCR : « 10 », « 322 33 », « ____> »
+    words = {2: "10", 3: "rit.", 4: "322 33", 5: "____>", 6: "Solo", 7: "« 31"}
+    report = validate([build_score_xml(measures=8, words=words)], config=config)
+    assert _texts(report.musicxml) == ["rit.", "Solo"]
+    assert report.issues == ()
+
+
+def test_les_reperes_de_repetition_sont_gardes(config: PipelineConfig) -> None:
+    xml = build_score_xml(measures=8, rehearsal_marks={2: "14", 6: "A"})
+    report = validate([xml], config=config)
+    root = ElementTree.fromstring(report.musicxml)
+    assert [mark.text for mark in root.iter("rehearsal")] == ["14", "A"]
+
+
+def test_des_paroles_isolees_dans_une_partie_instrumentale_sont_retirees(
+    config: PipelineConfig,
+) -> None:
+    # nuance « ff » lue comme la parole « ﬂ. » sous la mesure
+    report = validate([build_score_xml(measures=8, lyrics={3: "ﬂ."})], config=config)
+    assert "<lyric" not in report.musicxml
+    assert [(issue.code, issue.measure) for issue in report.issues] == [("paroles-isolees", 3)]
+    assert report.issues[0].severity is Severity.WARNING
+    assert "« ﬂ. »" in report.issues[0].message
+
+
+def test_les_paroles_d_une_partie_chantee_sont_gardees(config: PipelineConfig) -> None:
+    syllables = {number: f"la{number}" for number in range(1, 9)}
+    xml = build_score_xml(measures=8, pattern=(("C5", 4.0),), lyrics=syllables)
+    report = validate([xml], config=config)
+    assert report.musicxml.count("<lyric") == 8
+    assert report.issues == ()
 
 
 def test_les_mouvements_sont_fusionnes_bout_a_bout(config: PipelineConfig) -> None:

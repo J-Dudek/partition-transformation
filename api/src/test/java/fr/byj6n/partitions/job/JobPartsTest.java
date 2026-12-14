@@ -122,7 +122,7 @@ class JobPartsTest extends ApiTest {
     void les_parties_d_un_essai_s_ouvrent_par_son_lien() {
         String token = read(submitPublic(VISITOR, SCORE, Map.of()), "$.token");
         UUID first = fixtures.trialId(token);
-        fixtures.succeedParts(first, CLARINET_1, CLARINET_2);
+        List<UUID> parts = fixtures.succeedParts(first, CLARINET_1, CLARINET_2);
 
         MvcTestResult trial = mvc.get().uri(ApiPaths.PUBLIC_JOBS + "/" + token).exchange();
         assertThat(trial).bodyJson().extractingPath("$.partNumber").isEqualTo(1);
@@ -144,6 +144,11 @@ class JobPartsTest extends ApiTest {
                         .uri(ApiPaths.PUBLIC_JOBS + "/" + token + "/musicxml")
                         .param("part", "2"))
                 .hasStatusOk();
+        MvcTestResult original = mvc.get()
+                .uri(ApiPaths.PUBLIC_JOBS + "/" + token + "/original/1")
+                .param("part", "2")
+                .exchange();
+        assertThat(original.getResponse().getContentAsByteArray()).isEqualTo(Fixtures.originalPage(parts.get(1), 1));
         assertThat(mvc.get().uri(ApiPaths.PUBLIC_JOBS + "/" + token).param("part", "3"))
                 .hasStatus(HttpStatus.NOT_FOUND);
     }

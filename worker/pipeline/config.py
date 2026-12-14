@@ -90,6 +90,10 @@ class PipelineConfig:
     audiveris_command: tuple[str, ...] = ("audiveris",)
     omr_timeout_s: float = 600.0
 
+    # Original montré à côté de la gravure (page de relecture)
+    original_preview_width_px: int = 1400
+    original_jpeg_quality: int = 80
+
     # Découpage d'un fichier en parties (étape `split`)
     heading_size_ratio: float = 0.8
     """Un texte de la page est un titre de partie s'il est presque aussi grand que le plus grand
@@ -99,6 +103,14 @@ class PipelineConfig:
 
     # Contrôle
     max_invalid_measure_ratio: float = 0.25
+    min_lyrics_ratio: float = 0.2
+    """Part minimale des notes d'une partie qui portent une parole pour qu'elle soit chantée : en
+    dessous, ses paroles sont des textes mal lus (une nuance sous la portée…) et sont retirées."""
+
+    # Exemplaires d'une même partie (étape `collate`)
+    min_copy_agreement: float = 0.5
+    """Part minimale des mesures lues sans anomalie dans deux exemplaires qui doivent y être
+    identiques pour qu'on les combine mesure par mesure : en dessous, ils ne sont pas alignés."""
 
     def __post_init__(self) -> None:
         checks = {
@@ -115,10 +127,14 @@ class PipelineConfig:
                 <= self.omr_max_interline_px
             ),
             "taille d'image Audiveris positive": self.omr_max_pixels > 0,
+            "largeur de l'aperçu de l'original positive": self.original_preview_width_px > 0,
+            "qualité JPEG de l'original entre 1 et 100": 1 <= self.original_jpeg_quality <= 100,
             "écart minimal entre parties positif": self.section_min_gap_interlines > 0,
             "écart entre parties supérieur à l'écart ordinaire": self.section_gap_ratio > 1,
             "taille relative des titres entre 0 et 1": 0 < self.heading_size_ratio <= 1,
             "ressemblance des titres entre 0 et 1": 0 < self.heading_similarity <= 1,
+            "part de notes chantées entre 0 et 1": 0 <= self.min_lyrics_ratio <= 1,
+            "concordance des exemplaires entre 0 et 1": 0 < self.min_copy_agreement <= 1,
             "en-tête de hauteur positive": self.header_height_mm >= 0,
             "précision de mise en page positive": self.layout_precision_mm > 0,
             "hauteurs de portée manuelles positives et ordonnées": (

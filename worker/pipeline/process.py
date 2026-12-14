@@ -1,12 +1,13 @@
 """Enchaînement des étapes : d'un fichier déposé aux parties A5 prêtes à imprimer, gravées en
 vertical et en horizontal. Un fichier qui enchaîne plusieurs parties (une par instrument ou
-pupitre) en donne autant."""
+pupitre) en donne autant ; les exemplaires d'une partie imprimée plusieurs fois se combinent."""
 
 import dataclasses
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from pipeline.collate import collate
 from pipeline.config import DEFAULT_CONFIG, Orientation, PipelineConfig
 from pipeline.errors import MetadataError, TransposeError
 from pipeline.ingest import ingest
@@ -19,9 +20,9 @@ from pipeline.metadata import (
     extract_metadata,
 )
 from pipeline.omr import CommandRunner, recognize, run_command
-from pipeline.preprocess import preprocess
+from pipeline.preprocess import PreprocessedPage, preprocess
 from pipeline.render_pdf import PageHeader, render_pdf
-from pipeline.split import DetectedPart, split
+from pipeline.split import DetectedPart, Excerpt, split
 from pipeline.transpose import transpose
 from pipeline.validate import Issue, ValidationReport, validate
 
@@ -60,6 +61,9 @@ class PartResult:
     issues: tuple[Issue, ...]
     needs_review: bool
     transposition: str | None
+    originals: tuple[bytes, ...] = ()
+    """Pages de l'original d'où vient la partie (JPEG), dans l'ordre ; aucune si les pages
+    rendues par Audiveris n'ont pas pu être appariées aux images."""
 
     def engraving(self, orientation: Orientation) -> Engraving:
         return next(
@@ -88,21 +92,47 @@ def process(
     overrides = request.overrides
     if len(detected) > 1:
         overrides = dataclasses.replace(overrides, pupitre=None)  # chaque partie a le sien
-    parts = tuple(
-        _finish(_best_copy(part, config), request, overrides, source.title, config)
-        for part in detected
+    scans = _scans(prepared.pages, detected)
+    parts: list[PartResult] = []
+    for part in detected:
+        chosen, report = _combined(part, config)
+        originals = tuple(scans[sheet] for sheet in chosen.sheets) if scans else ()
+        parts.append(
+            _finish(
+                report,
+                originals,
+                request=request,
+                overrides=overrides,
+                document_title=source.title,
+                config=config,
+            )
+        )
+    return ProcessResult(parts=tuple(parts), skipped_pages=prepared.skipped)
+
+
+def _scans(pages: Sequence[PreprocessedPage], detected: Sequence[DetectedPart]) -> list[bytes]:
+    """Original de chaque page reconnue, si Audiveris a rendu une page par image ; rien sinon
+    (une image écartée par Audiveris décalerait toutes les suivantes). Les instruments d'un
+    conducteur partagent ses pages : chacune ne compte qu'une fois."""
+    recognized = {sheet for part in detected for copy in part.copies for sheet in copy.sheets}
+    return [page.original for page in pages] if len(recognized) == len(pages) else []
+
+
+def _combined(part: DetectedPart, config: PipelineConfig) -> tuple[Excerpt, ValidationReport]:
+    """Exemplaires d'une partie contrôlés puis combinés mesure par mesure ; le mieux reconnu (le
+    premier à égalité) sert de base et donne ses pages originales."""
+    checked = sorted(
+        ((copy, validate(copy.movements, config=config)) for copy in part.copies),
+        key=lambda pair: (pair[1].needs_review, len(pair[1].issues)),
     )
-    return ProcessResult(parts=parts, skipped_pages=prepared.skipped)
-
-
-def _best_copy(part: DetectedPart, config: PipelineConfig) -> ValidationReport:
-    """Exemplaire le mieux reconnu d'une partie imprimée plusieurs fois : le premier à égalité."""
-    reports = (validate(copy.movements, config=config) for copy in part.copies)
-    return min(reports, key=lambda report: (report.needs_review, len(report.issues)))
+    base = checked[0][0]
+    return base, collate([report for _, report in checked], config=config)
 
 
 def _finish(
     report: ValidationReport,
+    originals: tuple[bytes, ...],
+    *,
     request: ProcessRequest,
     overrides: MetadataOverrides,
     document_title: str | None,
@@ -144,6 +174,7 @@ def _finish(
         issues=report.issues,
         needs_review=report.needs_review,
         transposition=transposition,
+        originals=originals,
     )
 
 

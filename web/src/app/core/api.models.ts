@@ -124,6 +124,8 @@ export interface JobResult {
   engravings: Record<Orientation, Engraving>;
   transposition: string | null;
   skippedPages: number[];
+  /** Pages de l'original d'où vient la partie, à comparer avec la gravure ; 0 si aucune. */
+  originalPages: number;
 }
 
 /** Partie tirée d'un fichier déposé : un fichier qui en enchaîne plusieurs est découpé. */
@@ -159,9 +161,14 @@ export interface Job extends JobState {
   fileParts: JobFilePart[];
 }
 
-/** Partie du fichier, chacune étant un dépôt à part. */
+/** Partie du fichier, chacune étant un dépôt à part, avec son état pour agir sur toutes à la fois. */
 export interface JobFilePart extends FilePart {
   id: string;
+  status: JobStatus;
+  /** Publiée au catalogue. */
+  published: boolean;
+  /** Reconnaissance à relire avant publication. */
+  needsReview: boolean;
 }
 
 /** Essai sans compte, retrouvé par le jeton secret de son lien. */

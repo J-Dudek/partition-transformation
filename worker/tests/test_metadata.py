@@ -37,6 +37,7 @@ def test_le_titre_peut_venir_des_credits_de_la_page() -> None:
     metadata = extract_metadata(xml)
     assert metadata.title == "La Marche des Rois"
     assert metadata.composer == "Traditionnel"
+    assert metadata.arranger == "P. Martin"
 
 
 def test_sans_titre_reconnu_le_nom_du_fichier_est_utilise() -> None:
@@ -137,6 +138,61 @@ def test_l_instrument_imprime_sur_la_page_est_reconnu() -> None:
 def test_le_vrai_compositeur_est_garde_a_cote_de_l_instrument() -> None:
     xml = _audiveris_like([("Trompette Sib 2", "composer", 9), ("Jean Martin", "composer", 9)])
     assert extract_metadata(xml).composer == "Jean Martin"
+
+
+def test_le_nom_qui_suit_une_ligne_terminee_par_by_est_le_compositeur() -> None:
+    # en-tête lu par Audiveris : il range toutes les lignes de droite en compositeur
+    xml = _audiveris_like(
+        [
+            ("LA GRANDE PARADE", None, 27),
+            ("Words and Music by", "composer", 13),
+            ("Clarinet 1", None, 18),
+            ("Jeanne Martin and Paul Durand", "composer", 12),
+            ("arranged by LUC MOREAU", "composer", 11),
+            ("percussion by Marc Petit", "composer", 9),
+        ]
+    )
+    metadata = extract_metadata(xml)
+    assert metadata.composer == "Jeanne Martin and Paul Durand"
+    assert metadata.arranger == "Luc Moreau"
+
+
+@pytest.mark.parametrize(
+    ("line", "role", "name"),
+    [
+        ("Music by Jean Martin", "composer", "Jean Martin"),
+        ("Musique de Jean de La Fontaine", "composer", "Jean de La Fontaine"),
+        ("Paroles et musique : Léa Roux", "composer", "Léa Roux"),
+        ("Composé par Léa Roux", "composer", "Léa Roux"),
+        ("arr. Paul Durand", "arranger", "Paul Durand"),
+        ("Arrangement : Paul Durand", "arranger", "Paul Durand"),
+        ("Arrangé par PAUL DURAND", "arranger", "Paul Durand"),
+        ("arranged by pAUL DURAND", "arranger", "Paul Durand"),  # capitale mal lue
+        ("Trad. arr. P. MARTIN", "arranger", "P. Martin"),
+    ],
+)
+def test_le_role_ecrit_sur_la_ligne_designe_la_personne(line: str, role: str, name: str) -> None:
+    metadata = extract_metadata(_audiveris_like([(line, None, 10)]))
+    assert (metadata.composer, metadata.arranger) == (
+        (name, None) if role == "composer" else (None, name)
+    )
+
+
+def test_une_personne_d_un_autre_role_n_est_pas_retenue() -> None:
+    xml = _audiveris_like(
+        [
+            ("Lyrics by Léa Roux", "composer", 9),
+            ("Paroles de Léa Roux", "composer", 9),
+            ("percussion by Marc Petit", "composer", 9),
+        ]
+    )
+    metadata = extract_metadata(xml)
+    assert (metadata.composer, metadata.arranger) == (None, None)
+
+
+def test_une_ligne_terminee_par_by_sans_nom_n_est_pas_un_compositeur() -> None:
+    xml = _audiveris_like([("Words and Music by", "composer", 13)])
+    assert extract_metadata(xml).composer is None
 
 
 def test_les_numeros_de_mesure_et_de_page_ne_font_pas_un_titre() -> None:

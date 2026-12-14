@@ -8,6 +8,11 @@ qu'une : ses exemplaires sont rendus ensemble, et `process` garde le mieux recon
 
 Le titre de référence est celui de la première page : un fichier qui enchaîne plusieurs morceaux
 n'est découpé que là où le nom de la partie change.
+
+Un conducteur (plusieurs instruments sur chaque système) donne ensuite une partie par instrument,
+dans l'ordre de la partition, chacune avec les pages du conducteur. Un instrument muet sur ces
+pages n'en donne pas. Des portées qui se relaient sans jamais jouer ensemble ne sont pas des
+instruments différents mais une partie qu'Audiveris a coupée en deux (`validate` la réunit).
 """
 
 import copy
@@ -20,6 +25,7 @@ from xml.etree import ElementTree
 from pipeline.config import DEFAULT_CONFIG, PipelineConfig
 from pipeline.credits import Credit, credit_page, names_instrument, printed_part_name, read_credits
 from pipeline.instruments import find_instrument, normalize, parse_pupitre
+from pipeline.musicxml import write_tree
 
 # Éléments de <attributes> dans l'ordre du schéma MusicXML ; ceux qui valent jusqu'à nouvel
 # ordre sont reportés au début d'une partie qui ne les réimprime pas.
@@ -38,7 +44,6 @@ _ATTRIBUTES_ORDER = (
 )
 _CARRIED = frozenset(_ATTRIBUTES_ORDER) - {"directive", "measure-style"}
 _MUSIC = frozenset({"note", "backup", "forward"})
-_XML_DECLARATION = '<?xml version="1.0" encoding="UTF-8"?>\n'
 
 # Instrument (clé du catalogue) et pupitre imprimés sur la page
 type _Label = tuple[str, int | None]
@@ -49,6 +54,9 @@ class Excerpt:
     """Un exemplaire d'une partie : ses documents MusicXML, un par mouvement Audiveris touché."""
 
     movements: tuple[str, ...]
+    sheets: tuple[int, ...]
+    """Rangs de ses pages parmi toutes celles reconnues, à partir de 0 : ceux des images
+    envoyées à Audiveris quand il en a rendu une page chacune."""
 
 
 @dataclass(frozen=True)
@@ -59,6 +67,8 @@ class DetectedPart:
 
 @dataclass(frozen=True)
 class _Sheet:
+    index: int
+    """Rang parmi toutes les pages reconnues, à partir de 0."""
     movement: int
     page: int
     """Page dans le document de son mouvement, à partir de 1."""
@@ -84,28 +94,95 @@ class _Part:
 def split(
     movements: Sequence[str], *, config: PipelineConfig = DEFAULT_CONFIG
 ) -> tuple[DetectedPart, ...]:
-    whole = (DetectedPart((Excerpt(tuple(movements)),)),)
     try:
         roots = [ElementTree.fromstring(document) for document in movements]
-    except ElementTree.ParseError:
-        return whole  # `validate` signalera le document illisible
-    sheets = [sheet for movement, root in enumerate(roots) for sheet in _sheets(movement, root)]
+    except ElementTree.ParseError:  # `validate` signalera le document illisible
+        return (DetectedPart((Excerpt(tuple(movements), ()),)),)
+    sheets: list[_Sheet] = []
+    for movement, root in enumerate(roots):
+        sheets += _sheets(movement, root, first=len(sheets))
     parts = _parts(sheets, config)
     if len(parts) <= 1 and all(len(part.copies) == 1 for part in parts):
-        return whole
-    return tuple(
-        DetectedPart(tuple(_excerpt(roots, pages) for pages in part.copies)) for part in parts
-    )
+        whole = Excerpt(tuple(movements), tuple(sheet.index for sheet in sheets))
+        detected = [DetectedPart((whole,))]
+    else:
+        detected = [
+            DetectedPart(tuple(_excerpt(roots, pages) for pages in part.copies)) for part in parts
+        ]
+    return tuple(instrument for part in detected for instrument in _by_instrument(part))
 
 
-def _sheets(movement: int, root: ElementTree.Element) -> list[_Sheet]:
-    """Pages du document : les mesures de chacune commencent par un saut de page."""
+def _by_instrument(part: DetectedPart) -> list[DetectedPart]:
+    """Une partie par instrument d'un conducteur ; la partie telle quelle sinon (un seul
+    instrument, des portées qui se relaient, ou plusieurs exemplaires)."""
+    if len(part.copies) != 1:
+        return [part]
+    (excerpt,) = part.copies
+    roots = [ElementTree.fromstring(document) for document in excerpt.movements]
+    ids = [score_part.get("id") for score_part in roots[0].iter("score-part")]
+    same_parts = all([p.get("id") for p in root.iter("score-part")] == ids for root in roots)
+    if len(ids) < 2 or not same_parts or not _play_together(roots):
+        return [part]
+    return [
+        DetectedPart((Excerpt(tuple(_only(root, id_) for root in roots), excerpt.sheets),))
+        for id_ in ids
+        if any(_sounds(measure) for root in roots for measure in _measures(root, id_))
+    ]
+
+
+def _play_together(roots: Sequence[ElementTree.Element]) -> bool:
+    """Au moins deux parties ont des notes dans une même mesure."""
+    for root in roots:
+        columns = [part.findall("measure") for part in root.iterfind("part")]
+        for row in itertools.zip_longest(*columns):
+            if sum(1 for measure in row if measure is not None and _sounds(measure)) > 1:
+                return True
+    return False
+
+
+def _measures(root: ElementTree.Element, part_id: str | None) -> list[ElementTree.Element]:
+    return [
+        measure
+        for part in root.iterfind("part")
+        if part.get("id") == part_id
+        for measure in part.iterfind("measure")
+    ]
+
+
+def _sounds(measure: ElementTree.Element) -> bool:
+    """La mesure contient au moins une note jouée (pas seulement des silences)."""
+    return any(note.find("rest") is None for note in measure.iter("note"))
+
+
+def _only(root: ElementTree.Element, part_id: str | None) -> str:
+    """Document réduit à une partie du conducteur : ses mesures et les textes des pages."""
+    document = copy.deepcopy(root)
+    part_list = document.find("part-list")
+    if part_list is not None:
+        for entry in list(part_list):
+            if entry.tag != "score-part" or entry.get("id") != part_id:
+                part_list.remove(entry)
+    for part in document.findall("part"):
+        if part.get("id") != part_id:
+            document.remove(part)
+    return write_tree(document)
+
+
+def _sheets(movement: int, root: ElementTree.Element, *, first: int) -> list[_Sheet]:
+    """Pages du document, numérotées à partir de `first` : les mesures de chacune commencent
+    par un saut de page."""
     first_part = root.find("part")
     measures = first_part.findall("measure") if first_part is not None else []
     starts = [index for index, measure in enumerate(measures) if index == 0 or _new_page(measure)]
     credits = read_credits(root)
     return [
-        _Sheet(movement, page, range(begin, end), tuple(c for c in credits if c.page == page))
+        _Sheet(
+            first + page - 1,
+            movement,
+            page,
+            range(begin, end),
+            tuple(credit for credit in credits if credit.page == page),
+        )
         for page, (begin, end) in enumerate(itertools.pairwise([*starts, len(measures)]), start=1)
     ]
 
@@ -165,7 +242,10 @@ def _new_page(measure: ElementTree.Element) -> bool:
 
 def _excerpt(roots: Sequence[ElementTree.Element], sheets: Sequence[_Sheet]) -> Excerpt:
     by_movement = itertools.groupby(sheets, key=lambda sheet: sheet.movement)
-    return Excerpt(tuple(_extract(roots[movement], list(pages)) for movement, pages in by_movement))
+    return Excerpt(
+        tuple(_extract(roots[movement], list(pages)) for movement, pages in by_movement),
+        tuple(sheet.index for sheet in sheets),
+    )
 
 
 def _extract(root: ElementTree.Element, sheets: Sequence[_Sheet]) -> str:
@@ -182,7 +262,7 @@ def _extract(root: ElementTree.Element, sheets: Sequence[_Sheet]) -> str:
             document.remove(credit)
     for part in document.iterfind("part"):
         _keep_measures(part, kept)
-    return _XML_DECLARATION + ElementTree.tostring(document, encoding="unicode")
+    return write_tree(document)
 
 
 def _keep_measures(part: ElementTree.Element, kept: range) -> None:

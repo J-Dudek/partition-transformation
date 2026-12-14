@@ -1,11 +1,16 @@
 package fr.byj6n.partitions.job;
 
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
  * Résultat d'un traitement réussi, tel que le worker l'écrit dans {@code processing_job.result}
  * (contrat : {@code contracts/job-result.example.json}, produit par {@code jobs.model.describe_result}).
+ *
+ * @param originalPages pages de l'original d'où vient la partie, montrées à côté de la gravure ; aucune
+ *     pour un traitement plus ancien ou quand le worker n'a pas pu les apparier
  */
 public record JobResult(
         Metadata metadata,
@@ -13,7 +18,8 @@ public record JobResult(
         boolean needsReview,
         Engravings engravings,
         @Nullable String transposition,
-        List<Integer> skippedPages) {
+        List<Integer> skippedPages,
+        @JsonSetter(nulls = Nulls.AS_EMPTY) int originalPages) {
 
     /** Gravure de la partie dans chaque sens de page A5. */
     public record Engravings(Engraving portrait, Engraving landscape) {}

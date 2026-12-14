@@ -10,7 +10,17 @@ from dataclasses import dataclass
 from pathlib import PurePath
 from xml.etree import ElementTree
 
-from pipeline.credits import Credit, clean, names_instrument, printed_part_name, read_credits
+from pipeline.credits import (
+    ARRANGER,
+    COMPOSER,
+    Credit,
+    Person,
+    clean,
+    names_instrument,
+    people,
+    printed_part_name,
+    read_credits,
+)
 from pipeline.errors import MetadataError
 from pipeline.instruments import Instrument, find_instrument, get_instrument, parse_pupitre
 from pipeline.musicxml import (
@@ -79,6 +89,14 @@ def extract_metadata(
         raise MetadataError("La partition reconnue est illisible.") from error
 
     credits = [credit for credit in read_credits(root) if credit.page == 1]
+    creators = [
+        (creator.get("type"), clean(creator.text))
+        for creator in root.iterfind("identification/creator")
+    ]
+    named = people(
+        [(credit.kind, credit.text) for credit in credits]
+        + [(kind, text) for kind, text in creators if text]
+    )
     part_name = _part_name(root) or printed_part_name(credits)
     title = (
         clean(given.title)
@@ -92,8 +110,8 @@ def extract_metadata(
     )
     return ScoreMetadata(
         title=title,
-        composer=clean(given.composer) or _person(root, credits, "composer"),
-        arranger=clean(given.arranger) or _person(root, credits, "arranger"),
+        composer=clean(given.composer) or _person(named, COMPOSER),
+        arranger=clean(given.arranger) or _person(named, ARRANGER),
         part_name=part_name,
         instrument=_instrument(given.instrument, part_name),
         pupitre=given.pupitre if given.pupitre is not None else parse_pupitre(part_name or ""),
@@ -114,15 +132,12 @@ def _part_name(root: ElementTree.Element) -> str | None:
     return None if name in AUDIVERIS_DEFAULT_PART_NAMES else name
 
 
-def _person(root: ElementTree.Element, credits: list[Credit], kind: str) -> str | None:
-    """Compositeur ou arrangeur : premier candidat qui n'est pas un nom d'instrument."""
-    creators = (
-        clean(creator.text)
-        for creator in root.iterfind("identification/creator")
-        if creator.get("type") == kind
-    )
-    typed = (credit.text for credit in credits if credit.kind == kind)
-    return _first(text for text in (*creators, *typed) if text and not names_instrument(text))
+def _person(named: list[Person], role: str) -> str | None:
+    """Compositeur ou arrangeur : nommé comme tel sur la page d'abord, puis classé comme tel par
+    la reconnaissance ; jamais un nom d'instrument."""
+    candidates = [person for person in named if person.role == role]
+    stated_first = sorted(candidates, key=lambda person: not person.stated)
+    return _first(person.name for person in stated_first if not names_instrument(person.name))
 
 
 def _largest_credit(credits: list[Credit]) -> str | None:

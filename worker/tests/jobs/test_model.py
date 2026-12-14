@@ -38,6 +38,7 @@ def _part(instrument: str | None = "trompette-sib") -> PartResult:
         issues=(Issue(Severity.WARNING, "duree-mesure", "Mesure 4 : …", 4, "Trompette 2"),),
         needs_review=False,
         transposition="P5",
+        originals=(b"\xff\xd8 page 1", b"\xff\xd8 page 2"),
     )
 
 

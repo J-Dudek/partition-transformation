@@ -109,6 +109,7 @@ def describe_result(part: PartResult, *, skipped_pages: Sequence[int]) -> JsonOb
         "engravings": describe_engravings(part.engravings),
         "transposition": part.transposition,
         "skipped_pages": list(skipped_pages),
+        "original_pages": len(part.originals),
     }
 
 

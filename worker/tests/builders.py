@@ -6,6 +6,7 @@ import io
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import cast
+from xml.etree import ElementTree
 
 import cairosvg
 import cv2
@@ -19,6 +20,7 @@ from PIL import Image
 
 from pipeline.config import DEFAULT_CONFIG, PipelineConfig
 from pipeline.layout import layout
+from pipeline.musicxml import write_tree
 
 # --- Images de portées synthétiques -------------------------------------------------
 
@@ -139,6 +141,8 @@ def build_score_xml(
     bass_clef: bool = False,
     silent_measures: Mapping[str, Iterable[int]] | None = None,
     words: Mapping[int, str] | None = None,
+    rehearsal_marks: Mapping[int, str] | None = None,
+    lyrics: Mapping[int, str] | None = None,
 ) -> str:
     """Partition à une ou plusieurs parties dont chaque mesure est remplie avec `pattern`.
 
@@ -147,8 +151,9 @@ def build_score_xml(
     erreurs de reconnaissance.
 
     `silent_measures` donne, par nom de partie, les mesures remplacées par une pause entière
-    (une partie que la reconnaissance a coupée en deux) ; `words` place un texte au-dessus de
-    la portée, par numéro de mesure, dans la première partie.
+    (une partie que la reconnaissance a coupée en deux). Dans la première partie, par numéro de
+    mesure : `words` place un texte au-dessus de la portée, `rehearsal_marks` un repère de
+    répétition et `lyrics` une parole sous la première note.
     """
     broken = set(broken_measures)
     overfull = set(overfull_measures)
@@ -161,6 +166,8 @@ def build_score_xml(
         score.metadata.composer = composer
     silent = {name: set(numbers) for name, numbers in (silent_measures or {}).items()}
     texts = dict(words or {})
+    marks = dict(rehearsal_marks or {})
+    sung = dict(lyrics or {})
     for position, part_name in enumerate(part_names):
         part = stream.Part()
         part.partName = part_name
@@ -172,8 +179,6 @@ def build_score_xml(
                 measure.append(key.KeySignature(key_sharps))
                 if time_signature is not None:
                     measure.append(meter.TimeSignature(time_signature))
-            if position == 0 and number in texts:
-                measure.insert(0, expressions.TextExpression(texts[number]))
             notes = _measure_notes(
                 pattern,
                 bar_length,
@@ -181,6 +186,14 @@ def build_score_xml(
                 broken=number in broken,
                 overfull=number in overfull,
             )
+            if position == 0:
+                _annotate(
+                    measure,
+                    notes,
+                    words=texts.get(number),
+                    rehearsal_mark=marks.get(number),
+                    lyric=sung.get(number),
+                )
             for item in notes:
                 measure.append(item)
             part.append(measure)
@@ -194,6 +207,43 @@ def build_score_xml(
     if composer is None:
         xml = xml.replace(f'<creator type="composer">{defaults.author}</creator>', "", 1)
     return xml
+
+
+def _annotate(
+    measure: stream.Measure,
+    notes: Sequence[note.GeneralNote],
+    *,
+    words: str | None,
+    rehearsal_mark: str | None,
+    lyric: str | None,
+) -> None:
+    """Texte au-dessus de la portée, repère de répétition et parole sous la première note."""
+    if words is not None:
+        measure.insert(0, expressions.TextExpression(words))
+    if rehearsal_mark is not None:
+        measure.insert(0, expressions.RehearsalMark(rehearsal_mark))
+    if lyric is not None:  # syllabe entière, écrite comme le fait Audiveris
+        notes[0].lyrics = [note.Lyric(lyric, syllabic="single", applyRaw=True)]
+
+
+def with_octave_shifts(xml: str, shifts: Mapping[int, str]) -> str:
+    """Ajoute à la première partie, en tête des mesures données, une indication d'octave telle
+    qu'Audiveris l'écrit : `type` « down » (8va), « up » (8vb), « continue » ou « stop »."""
+    root = ElementTree.fromstring(xml)
+    part = root.find("part")
+    assert part is not None
+    for measure in part.findall("measure"):
+        kind = shifts.get(int(measure.get("number", "0")))
+        if kind is None:
+            continue
+        direction = ElementTree.Element("direction", placement="above")
+        direction_type = ElementTree.SubElement(direction, "direction-type")
+        ElementTree.SubElement(direction_type, "octave-shift", type=kind, number="1", size="8")
+        first_note = next(
+            (index for index, child in enumerate(measure) if child.tag == "note"), len(measure)
+        )
+        measure.insert(first_note, direction)
+    return write_tree(root)
 
 
 @dataclass(frozen=True)
@@ -301,6 +351,21 @@ def encode_image(pixels: NDArray[np.uint8], image_format: str = "PNG", **options
     """Encode des pixels comme le ferait un appareil photo ou un scanner."""
     buffer = io.BytesIO()
     Image.fromarray(pixels).save(buffer, format=image_format, **options)
+    return buffer.getvalue()
+
+
+def decode_image(data: bytes) -> NDArray[np.uint8]:
+    """Pixels en niveaux de gris d'une image encodée (PNG, JPEG…)."""
+    pixels = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_GRAYSCALE)
+    assert pixels is not None, "image illisible"
+    return np.asarray(pixels, dtype=np.uint8)
+
+
+def encode_tiff(pages: Sequence[NDArray[np.uint8]]) -> bytes:
+    """TIFF de plusieurs pages, comme en produit un scanner."""
+    frames = [Image.fromarray(pixels) for pixels in pages]
+    buffer = io.BytesIO()
+    frames[0].save(buffer, format="TIFF", save_all=True, append_images=frames[1:])
     return buffer.getvalue()
 
 

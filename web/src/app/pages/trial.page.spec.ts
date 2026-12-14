@@ -18,6 +18,8 @@ describe('TrialPage', () => {
       pdfUrl: (orientation: string) =>
         `/api/public/jobs/${token}/pdf?orientation=${orientation}&part=${part}`,
       musicXmlUrl: `/api/public/jobs/${token}/musicxml?part=${part}`,
+      originalUrl: (page: number) => `/api/public/jobs/${token}/original/${page}?part=${part}`,
+      archiveUrl: `/api/public/jobs/${token}/file/archive?part=${part}`,
       musicXml: () => Promise.resolve('<score-partwise/>'),
     }),
   };
@@ -142,9 +144,11 @@ describe('TrialPage', () => {
       expect(service.get).toHaveBeenLastCalledWith('jeton', 2);
       expect(links().map((link) => link.getAttribute('aria-current'))).toEqual([null, 'page']);
     });
-    expect(element.querySelector('a[download]')?.getAttribute('href')).toBe(
+    expect(element.querySelector('a[download][href*="/pdf"]')?.getAttribute('href')).toBe(
       '/api/public/jobs/jeton/pdf?orientation=portrait&part=2',
     );
+    const archive = element.querySelector('a[download][href*="/file/archive"]');
+    expect(archive?.textContent?.trim()).toBe('Télécharger les PDF de toutes les parties (ZIP)');
   });
 
   it('copie le lien, seul moyen de revenir à l’essai', async () => {

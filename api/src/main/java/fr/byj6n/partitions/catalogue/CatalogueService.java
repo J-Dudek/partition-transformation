@@ -5,6 +5,7 @@ import fr.byj6n.partitions.common.Texts;
 import fr.byj6n.partitions.instrument.InstrumentCatalogue;
 import fr.byj6n.partitions.job.JobResult;
 import fr.byj6n.partitions.job.JobService;
+import fr.byj6n.partitions.job.JobStatus;
 import fr.byj6n.partitions.job.ProcessingJob;
 import fr.byj6n.partitions.member.MemberIdentity;
 import fr.byj6n.partitions.storage.Download;
@@ -61,6 +62,29 @@ public class CatalogueService {
         if (parts.existsByJobId(jobId)) {
             throw ApiException.conflict(ALREADY_PUBLISHED);
         }
+        return publish(actor, job, result);
+    }
+
+    /**
+     * Publie chaque partie prête du fichier dont vient ce traitement et pas encore au catalogue (celles
+     * en échec sont laissées) ; refusé tant qu'une partie est en cours de traitement.
+     *
+     * @return les parties publiées, dans l'ordre du fichier
+     */
+    @Transactional
+    public List<PartDto> publishFile(MemberIdentity actor, UUID jobId) {
+        List<ProcessingJob> file = jobs.fileOf(actor, jobId);
+        if (file.stream()
+                .anyMatch(job -> job.getStatus() == JobStatus.PENDING || job.getStatus() == JobStatus.RUNNING)) {
+            throw ApiException.conflict(JobService.FILE_IN_PROGRESS);
+        }
+        return file.stream()
+                .filter(job -> job.getStatus() == JobStatus.SUCCEEDED && !parts.existsByJobId(job.getId()))
+                .map(job -> publish(actor, job, jobs.result(job)))
+                .toList();
+    }
+
+    private PartDto publish(MemberIdentity actor, ProcessingJob job, JobResult result) {
         JobResult.Metadata metadata = result.metadata();
         Instant now = clock.instant();
         Piece piece = pieces.findByIdentity(metadata.title(), metadata.composer())

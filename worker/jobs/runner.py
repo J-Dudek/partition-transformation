@@ -111,6 +111,8 @@ class Runner:
         paths = result_paths(job_id)
         pdf_paths = self._write_pdfs(paths, part.engravings)
         self.storage.write(paths.musicxml, part.musicxml.encode("utf-8"))
+        for page, original in enumerate(part.originals, start=1):
+            self.storage.write(paths.original(page), original)
         result = describe_result(part, skipped_pages=skipped_pages)
         return PartOutput(job_id, pdf_paths, paths.musicxml, result)
 

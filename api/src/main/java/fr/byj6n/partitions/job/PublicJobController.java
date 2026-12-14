@@ -68,4 +68,17 @@ class PublicJobController {
     ResponseEntity<Resource> musicxml(@PathVariable String token, @RequestParam(defaultValue = FIRST_PART) int part) {
         return jobs.trialDownload(token, part, FileKind.MUSICXML).toResponse();
     }
+
+    /** Page de l'original (à partir de 1), montrée à côté de la gravure. */
+    @GetMapping(ApiPaths.PUBLIC_JOBS + "/{token}/original/{page}")
+    ResponseEntity<Resource> original(
+            @PathVariable String token, @RequestParam(defaultValue = FIRST_PART) int part, @PathVariable int page) {
+        return jobs.trialOriginal(token, part, page).toResponse();
+    }
+
+    /** PDF de toutes les parties du fichier de l'essai, en une archive ZIP. */
+    @GetMapping(ApiPaths.PUBLIC_JOBS + "/{token}/file/archive")
+    ResponseEntity<Resource> archive(@PathVariable String token, @RequestParam(defaultValue = FIRST_PART) int part) {
+        return jobs.trialArchive(token, part).toResponse();
+    }
 }

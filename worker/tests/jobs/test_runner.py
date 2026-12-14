@@ -123,6 +123,25 @@ def _output(job_id: uuid.UUID, part: PartResult, skipped_pages: tuple[int, ...] 
     )
 
 
+def test_les_pages_originales_de_chaque_partie_sont_rangees_avec_elle(storage: Storage) -> None:
+    job = make_job()
+    second = dataclasses.replace(SECOND_PART, originals=(b"\xff\xd8 page 3",))
+    with_originals = dataclasses.replace(PART, originals=(b"\xff\xd8 page 1", b"\xff\xd8 page 2"))
+    result = ProcessResult(parts=(with_originals, second), skipped_pages=())
+    queue = FakeQueue(pending=[job])
+
+    _runner(queue, storage, FakeProcessor(result)).run_once()
+
+    first_paths, second_paths = result_paths(job.id), result_paths(part_job_id(job.id, 2))
+    assert [storage.read(first_paths.original(page)) for page in (1, 2)] == list(
+        with_originals.originals
+    )
+    assert storage.read(second_paths.original(1)) == b"\xff\xd8 page 3"
+    [(_, success)] = queue.successes
+    assert isinstance(success, JobSuccess)
+    assert [part.result["original_pages"] for part in success.parts] == [2, 1]
+
+
 def test_chaque_partie_suivante_du_fichier_est_rangee_pour_son_propre_job(
     storage: Storage,
 ) -> None:

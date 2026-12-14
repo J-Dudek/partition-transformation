@@ -1,12 +1,13 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { engravingRules, job, result } from '../../testing/fixtures';
-import { AUTOMATIC_LAYOUT } from '../core/api.models';
+import { engravingRules, filePart, job, result } from '../../testing/fixtures';
+import { AUTOMATIC_LAYOUT, JobFilePart } from '../core/api.models';
 import { EngravingRulesService } from '../core/engraving-rules.service';
 import { JobsService } from '../core/jobs.service';
 import { POLL_INTERVAL } from '../core/poller';
 import { PDF_INLINE } from '../shared/pdf-inline';
 import { SCORE_ENGINE } from '../shared/verovio';
+import { emulateDialogs } from '../../testing/dialog';
 import { JobPage } from './job.page';
 
 describe('JobPage', () => {
@@ -16,9 +17,13 @@ describe('JobPage', () => {
     publish: vi.fn(),
     delete: vi.fn(),
     engrave: vi.fn(),
+    publishFile: vi.fn(),
+    deleteFile: vi.fn(),
     files: vi.fn((id: string) => ({
       pdfUrl: (orientation: string) => `/api/jobs/${id}/pdf?orientation=${orientation}`,
       musicXmlUrl: `/api/jobs/${id}/musicxml`,
+      originalUrl: (page: number) => `/api/jobs/${id}/original/${page}`,
+      archiveUrl: `/api/jobs/${id}/file/archive`,
       musicXml,
     })),
   };
@@ -49,6 +54,8 @@ describe('JobPage', () => {
     musicXml.mockReset().mockResolvedValue('<score-partwise/>');
     service.delete.mockReset().mockResolvedValue(null);
     service.engrave.mockReset();
+    service.publishFile.mockReset().mockResolvedValue([]);
+    service.deleteFile.mockReset().mockResolvedValue(null);
   });
 
   it("suit le traitement jusqu'au résultat", async () => {
@@ -60,11 +67,13 @@ describe('JobPage', () => {
       );
     const { fixture, element } = await open();
     expect(element.textContent).toContain('En file d’attente');
+    expect(element.querySelector('app-notes-loader')).not.toBeNull();
 
     await vi.waitFor(async () => {
       await fixture.whenStable();
       expect(element.textContent).toContain('Trompette Sib 2');
     });
+    expect(element.querySelector('app-notes-loader')).toBeNull();
     expect(element.textContent).toContain('traitée en 8 s');
 
     // terminé : plus aucun appel
@@ -151,6 +160,52 @@ describe('JobPage', () => {
     expect(element.textContent).toContain('2 pages A5 horizontal');
   });
 
+  it('compare la gravure à l’original en plein écran, jusqu’à ce qu’on le quitte', async () => {
+    emulateDialogs();
+    service.get.mockResolvedValue(
+      job({ status: 'SUCCEEDED', result: result({ originalPages: 2 }) }),
+    );
+    const { fixture, element } = await open();
+    const dialog = element.querySelector('dialog')!;
+    const click = async (target: HTMLElement) => {
+      target.click();
+      await fixture.whenStable();
+    };
+    const button = (root: HTMLElement, text: string) =>
+      [...root.querySelectorAll('button')].find((b) => b.textContent?.includes(text))!;
+    const originals = () =>
+      [...dialog.querySelectorAll<HTMLImageElement>('.originals img')].map((page) => [
+        page.getAttribute('src'),
+        page.alt,
+      ]);
+    expect(dialog.open).toBe(false);
+    expect(originals()).toEqual([]);
+
+    await click(button(element, 'Comparer avec l’original'));
+    expect(dialog.open).toBe(true);
+    expect(originals()).toEqual([
+      ['/api/jobs/job-1/original/1', 'Original, page 1'],
+      ['/api/jobs/job-1/original/2', 'Original, page 2'],
+    ]);
+    // en face, la gravure dans la vue choisie, qui se change sans quitter le plein écran
+    expect(dialog.textContent).toContain('1 page A5 vertical');
+    await click(dialog.querySelector<HTMLInputElement>('input[value=landscape]')!);
+    expect(dialog.textContent).toContain('2 pages A5 horizontal');
+
+    await click(button(dialog, 'Quitter'));
+    expect(dialog.open).toBe(false);
+    expect(originals()).toEqual([]);
+    // la page garde la vue choisie en plein écran
+    expect(element.querySelector<HTMLInputElement>('input#view-landscape')!.checked).toBe(true);
+  });
+
+  it('ne propose pas l’original quand le traitement ne l’a pas gardé', async () => {
+    service.get.mockResolvedValue(job({ status: 'SUCCEEDED', result: result() }));
+    const { element } = await open();
+    expect(element.textContent).not.toContain('Comparer avec l’original');
+    expect(element.querySelector('dialog')).toBeNull();
+  });
+
   it('supprime le dépôt après confirmation et revient à la liste', async () => {
     service.get.mockResolvedValue(job({ status: 'FAILED', errorMessage: 'Illisible.' }));
     const { fixture, element } = await open();
@@ -231,8 +286,8 @@ describe('JobPage', () => {
         status: 'SUCCEEDED',
         result: result(),
         fileParts: [
-          { id: 'job-1', number: 1, label: 'Clarinette Sib 1' },
-          { id: 'job-2', number: 2, label: 'Clarinette Sib 2' },
+          filePart({ id: 'job-1', number: 1, label: 'Clarinette Sib 1' }),
+          filePart({ id: 'job-2', number: 2, label: 'Clarinette Sib 2' }),
         ],
       }),
     );
@@ -244,6 +299,95 @@ describe('JobPage', () => {
       ['Clarinette Sib 2', '/depots/job-2'],
     ]);
     expect(links.map((link) => link.getAttribute('aria-current'))).toEqual(['page', null]);
+  });
+
+  describe('sur toutes les parties du fichier', () => {
+    const clarinets = (...overrides: Partial<JobFilePart>[]) =>
+      overrides.map((override, index) =>
+        filePart({
+          id: `job-${index + 1}`,
+          number: index + 1,
+          label: `Clarinette Sib ${index + 1}`,
+          ...override,
+        }),
+      );
+    const fileJob = (...overrides: Partial<JobFilePart>[]) =>
+      job({ status: 'SUCCEEDED', result: result(), fileParts: clarinets(...overrides) });
+    const actions = (element: HTMLElement) =>
+      element.querySelector<HTMLElement>('[aria-label="Toutes les parties"]');
+    const button = (element: HTMLElement, text: string) =>
+      [...element.querySelectorAll('button')].find((b) => b.textContent?.trim() === text);
+
+    it('télécharge les PDF de toutes les parties en une archive', async () => {
+      service.get.mockResolvedValue(fileJob({}, {}));
+      const { element } = await open();
+      const archive = actions(element)!.querySelector('a')!;
+      expect(archive.textContent?.trim()).toBe('Télécharger toutes les parties (ZIP)');
+      expect(archive.getAttribute('href')).toBe('/api/jobs/job-1/file/archive');
+    });
+
+    it('n’annonce dans l’archive que les parties prêtes', async () => {
+      service.get.mockResolvedValue(fileJob({}, {}, { status: 'FAILED' }));
+      const { element } = await open();
+      expect(actions(element)!.querySelector('a')!.textContent?.trim()).toBe(
+        'Télécharger les 2 parties prêtes (ZIP)',
+      );
+    });
+
+    it('publie d’un coup les parties prêtes, après relecture de celles à vérifier', async () => {
+      service.get.mockResolvedValue(
+        fileJob({}, { published: true }, { needsReview: true, label: 'Clarinette Sib 3' }),
+      );
+      const { fixture, element } = await open();
+      const publish = () => button(actions(element)!, 'Publier les 2 parties')!;
+      expect(publish().disabled).toBe(true);
+
+      const review = [...actions(element)!.querySelectorAll('label')].find((label) =>
+        label.textContent?.includes('J’ai relu Clarinette Sib 3 et elle est jouable.'),
+      )!;
+      review.querySelector('input')!.click();
+      await fixture.whenStable();
+      expect(publish().disabled).toBe(false);
+
+      service.get
+        .mockClear()
+        .mockResolvedValue(fileJob({ published: true }, { published: true }, {}));
+      publish().click();
+      await fixture.whenStable();
+      expect(service.publishFile).toHaveBeenCalledWith('job-1');
+      expect(service.get).toHaveBeenCalledWith('job-1');
+    });
+
+    it('attend la fin de chaque traitement pour tout publier ou tout supprimer', async () => {
+      service.get.mockResolvedValue(fileJob({}, { status: 'RUNNING' }));
+      const { element } = await open();
+      expect(button(actions(element)!, 'Publier la partie')!.disabled).toBe(true);
+      expect(actions(element)!.textContent).toContain(
+        'Tout publier sera possible une fois chaque partie traitée.',
+      );
+      expect(button(element, 'Supprimer le fichier entier')).toBeUndefined();
+    });
+
+    it('supprime le fichier entier après confirmation et revient à la liste', async () => {
+      service.get.mockResolvedValue(fileJob({}, {}));
+      const { fixture, element } = await open();
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+      expect(button(element, 'Supprimer cette partie')).toBeDefined();
+
+      button(element, 'Supprimer le fichier entier')!.click();
+      await fixture.whenStable();
+      button(element, 'Confirmer : supprimer les 2 parties')!.click();
+      await fixture.whenStable();
+
+      expect(service.deleteFile).toHaveBeenCalledWith('job-1');
+      expect(navigate).toHaveBeenCalledWith('/depots');
+    });
+
+    it('ne propose pas de supprimer un fichier dont une partie est publiée', async () => {
+      service.get.mockResolvedValue(fileJob({}, { published: true }));
+      const { element } = await open();
+      expect(button(element, 'Supprimer le fichier entier')).toBeUndefined();
+    });
   });
 
   it('ne montre pas de parties pour un fichier qui n’en contenait qu’une', async () => {

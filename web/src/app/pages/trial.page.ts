@@ -25,6 +25,13 @@ import { JobView } from '../shared/job-view';
         <header class="j6n-stack j6n-gap-3">
           <app-job-heading [job]="job" />
           <app-file-parts [parts]="fileParts()" [current]="job.partNumber" />
+          @if (job.fileParts.length > 1 && job.status === 'SUCCEEDED') {
+            <div>
+              <a class="j6n-btn j6n-btn--secondary j6n-btn--sm" [href]="files().archiveUrl" download
+                >Télécharger les PDF de toutes les parties (ZIP)</a
+              >
+            </div>
+          }
           <p class="j6n-muted">
             @if (job.expiresAt; as expiresAt) {
               Disponible jusqu’au {{ date(expiresAt) }}, puis effacé.
