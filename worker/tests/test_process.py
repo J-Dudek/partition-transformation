@@ -245,6 +245,20 @@ def test_les_exemplaires_d_une_partie_se_completent_mesure_par_mesure(
     assert [measure.highestTime for measure in measures] == [4.0] * 4
 
 
+def test_un_conducteur_donne_une_partie_par_instrument_avec_sa_page_originale(
+    tmp_path: Path, config: PipelineConfig
+) -> None:
+    recognized = build_score_xml(measures=4, part_names=("Trompette Sib 1", "Trombone"))
+    request = ProcessRequest(data=_photo(StaffSpec()))
+
+    result = process(request, workdir=tmp_path, runner=FakeAudiveris(recognized), config=config)
+
+    assert [part.metadata.part_label for part in result.parts] == ["Trompette Sib 1", "Trombone"]
+    assert [len(part.originals) for part in result.parts] == [1, 1]
+    for part in result.parts:
+        assert len(parse_score(part.musicxml).parts) == 1
+
+
 def _width(jpeg: bytes) -> int:
     return decode_image(jpeg).shape[1]
 

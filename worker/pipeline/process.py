@@ -112,9 +112,10 @@ def process(
 
 def _scans(pages: Sequence[PreprocessedPage], detected: Sequence[DetectedPart]) -> list[bytes]:
     """Original de chaque page reconnue, si Audiveris a rendu une page par image ; rien sinon
-    (une image écartée par Audiveris décalerait toutes les suivantes)."""
-    recognized = sum(len(copy.sheets) for part in detected for copy in part.copies)
-    return [page.original for page in pages] if recognized == len(pages) else []
+    (une image écartée par Audiveris décalerait toutes les suivantes). Les instruments d'un
+    conducteur partagent ses pages : chacune ne compte qu'une fois."""
+    recognized = {sheet for part in detected for copy in part.copies for sheet in copy.sheets}
+    return [page.original for page in pages] if len(recognized) == len(pages) else []
 
 
 def _combined(part: DetectedPart, config: PipelineConfig) -> tuple[Excerpt, ValidationReport]:

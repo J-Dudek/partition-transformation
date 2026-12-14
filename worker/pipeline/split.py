@@ -8,6 +8,11 @@ qu'une : ses exemplaires sont rendus ensemble, et `process` garde le mieux recon
 
 Le titre de référence est celui de la première page : un fichier qui enchaîne plusieurs morceaux
 n'est découpé que là où le nom de la partie change.
+
+Un conducteur (plusieurs instruments sur chaque système) donne ensuite une partie par instrument,
+dans l'ordre de la partition, chacune avec les pages du conducteur. Un instrument muet sur ces
+pages n'en donne pas. Des portées qui se relaient sans jamais jouer ensemble ne sont pas des
+instruments différents mais une partie qu'Audiveris a coupée en deux (`validate` la réunit).
 """
 
 import copy
@@ -99,10 +104,68 @@ def split(
     parts = _parts(sheets, config)
     if len(parts) <= 1 and all(len(part.copies) == 1 for part in parts):
         whole = Excerpt(tuple(movements), tuple(sheet.index for sheet in sheets))
-        return (DetectedPart((whole,)),)
-    return tuple(
-        DetectedPart(tuple(_excerpt(roots, pages) for pages in part.copies)) for part in parts
-    )
+        detected = [DetectedPart((whole,))]
+    else:
+        detected = [
+            DetectedPart(tuple(_excerpt(roots, pages) for pages in part.copies)) for part in parts
+        ]
+    return tuple(instrument for part in detected for instrument in _by_instrument(part))
+
+
+def _by_instrument(part: DetectedPart) -> list[DetectedPart]:
+    """Une partie par instrument d'un conducteur ; la partie telle quelle sinon (un seul
+    instrument, des portées qui se relaient, ou plusieurs exemplaires)."""
+    if len(part.copies) != 1:
+        return [part]
+    (excerpt,) = part.copies
+    roots = [ElementTree.fromstring(document) for document in excerpt.movements]
+    ids = [score_part.get("id") for score_part in roots[0].iter("score-part")]
+    same_parts = all([p.get("id") for p in root.iter("score-part")] == ids for root in roots)
+    if len(ids) < 2 or not same_parts or not _play_together(roots):
+        return [part]
+    return [
+        DetectedPart((Excerpt(tuple(_only(root, id_) for root in roots), excerpt.sheets),))
+        for id_ in ids
+        if any(_sounds(measure) for root in roots for measure in _measures(root, id_))
+    ]
+
+
+def _play_together(roots: Sequence[ElementTree.Element]) -> bool:
+    """Au moins deux parties ont des notes dans une même mesure."""
+    for root in roots:
+        columns = [part.findall("measure") for part in root.iterfind("part")]
+        for row in itertools.zip_longest(*columns):
+            if sum(1 for measure in row if measure is not None and _sounds(measure)) > 1:
+                return True
+    return False
+
+
+def _measures(root: ElementTree.Element, part_id: str | None) -> list[ElementTree.Element]:
+    return [
+        measure
+        for part in root.iterfind("part")
+        if part.get("id") == part_id
+        for measure in part.iterfind("measure")
+    ]
+
+
+def _sounds(measure: ElementTree.Element) -> bool:
+    """La mesure contient au moins une note jouée (pas seulement des silences)."""
+    return any(note.find("rest") is None for note in measure.iter("note"))
+
+
+def _only(root: ElementTree.Element, part_id: str | None) -> str:
+    """Document réduit à une partie du conducteur : ses mesures et les textes des pages."""
+    document = copy.deepcopy(root)
+    part_list = document.find("part-list")
+    if part_list is not None:
+        for entry in list(part_list):
+            if entry.tag != "score-part" or entry.get("id") != part_id:
+                part_list.remove(entry)
+    for part in document.findall("part"):
+        if part.get("id") != part_id:
+            document.remove(part)
+    return write_tree(document)
 
 
 def _sheets(movement: int, root: ElementTree.Element, *, first: int) -> list[_Sheet]:

@@ -4,9 +4,10 @@ from music21 import clef, meter
 
 from pipeline.musicxml import elements_in, measures_in, parse_score
 from pipeline.split import DetectedPart, Excerpt, split
-from tests.builders import SheetSpec, build_part_set_xml
+from tests.builders import SheetSpec, build_part_set_xml, build_score_xml
 
 TITLE = "BAD MARCH"
+CONDUCTOR = ("Trompette Sib 1", "Trombone")
 
 
 def _start(label: str, measures: int = 4) -> SheetSpec:
@@ -142,6 +143,49 @@ def test_chaque_exemplaire_connait_ses_feuilles() -> None:
     assert [[copy.sheets for copy in part.copies] for part in split([document])] == [
         [(0,), (3,)],
         [(1, 2)],
+    ]
+
+
+def _instruments(part: DetectedPart) -> list[list[str | None]]:
+    """Noms des parties de chaque document de chaque exemplaire."""
+    return [
+        [name.text for name in ElementTree.fromstring(document).iter("part-name")]
+        for copy in part.copies
+        for document in copy.movements
+    ]
+
+
+def test_un_conducteur_donne_une_partie_par_instrument() -> None:
+    document = build_score_xml(measures=4, part_names=CONDUCTOR)
+
+    parts = split([document])
+
+    assert [_instruments(part) for part in parts] == [[["Trompette Sib 1"]], [["Trombone"]]]
+    for part in parts:
+        (excerpt,) = part.copies
+        root = ElementTree.fromstring(excerpt.movements[0])
+        assert len(root.findall("part")) == 1
+        assert len(root.findall("part/measure")) == 4
+        assert excerpt.sheets == (0,)  # la page du conducteur, pour chaque instrument
+
+
+def test_des_portees_qui_se_relaient_restent_une_seule_partie() -> None:
+    # une partie dont Audiveris a nommé le premier système en entier, les suivants en abrégé
+    document = build_score_xml(
+        measures=4,
+        part_names=("Trompette 2", "Tpt"),
+        silent_measures={"Trompette 2": [3, 4], "Tpt": [1, 2]},
+    )
+    assert split([document]) == _whole(document, sheets=1)
+
+
+def test_un_instrument_muet_sur_ces_pages_ne_donne_pas_de_partie() -> None:
+    document = build_score_xml(
+        measures=4, part_names=(*CONDUCTOR, "Tuba"), silent_measures={"Tuba": [1, 2, 3, 4]}
+    )
+    assert [_instruments(part) for part in split([document])] == [
+        [["Trompette Sib 1"]],
+        [["Trombone"]],
     ]
 
 
