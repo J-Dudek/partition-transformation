@@ -1,7 +1,7 @@
 import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { EngravingRequest } from '../core/api.models';
+import { EngravingRequest, Job } from '../core/api.models';
 import { trackJob } from '../core/job-tracker';
 import { isDeletable, JobsService } from '../core/jobs.service';
 import { jobTitle } from '../core/labels';
@@ -77,9 +77,11 @@ type StepState = 'done' | 'current' | 'failed' | 'todo';
           [job]="job"
           [files]="files()"
           [editable]="!job.partId"
+          [correctable]="!job.partId"
           [notifyByEmail]="job.notifyByEmail"
           retryLink="/depots/nouveau"
           (engrave)="engrave($event)"
+          (correct)="correct($event)"
         >
           @if (job.result; as result) {
             @if (job.partId) {
@@ -230,10 +232,19 @@ export class JobPage {
     }
   }
 
-  protected async engrave(request: EngravingRequest): Promise<void> {
+  protected engrave(request: EngravingRequest): Promise<void> {
+    return this.revise(() => this.service.engrave(this.id(), request));
+  }
+
+  protected correct(file: File): Promise<void> {
+    return this.revise(() => this.service.correct(this.id(), file));
+  }
+
+  /** Regravure ou correction : le dépôt repasse en cours, et la page le suit. */
+  private async revise(request: () => Promise<Job>): Promise<void> {
     this.error.set('');
     try {
-      this.tracked.follow(await this.service.engrave(this.id(), request));
+      this.tracked.follow(await request());
     } catch (error) {
       this.error.set(errorMessage(error));
     }

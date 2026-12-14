@@ -18,6 +18,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -54,6 +55,9 @@ public class JobService {
     static final String FILE_PUBLISHED = "Une partie de ce fichier est publiée au catalogue : supprimez les autres"
             + " une à une, ou demandez à un administrateur de la retirer.";
     static final String NOT_ENGRAVABLE = "Seule une partition prête peut être regravée.";
+    static final String NOT_CORRECTABLE = "Seule une partition prête peut être corrigée.";
+    static final String NOT_MUSICXML =
+            "Envoyez la partition exportée de MuseScore au format MusicXML (.musicxml, .xml ou .mxl).";
     static final String PUBLIC_NOT_FOUND = "Ce lien d'essai a expiré ou n'existe pas.";
     static final String SATURATED = "Trop d'essais en cours : réessayez dans quelques minutes.";
 
@@ -134,6 +138,7 @@ public class JobService {
         return new PublicJobDto(
                 job.getStatus(),
                 job.isReengraving(),
+                job.getKind(),
                 job.getOriginalFilename(),
                 job.getRequest(),
                 readResult(job),
@@ -255,6 +260,36 @@ public class JobService {
         return get(actor, id);
     }
 
+    /**
+     * Remplace la lecture d'Audiveris par le MusicXML corrigé du musicien : le worker le contrôle et le
+     * grave, sans nouvelle reconnaissance. Mêmes conditions que la regravure ; le fichier n'est rangé
+     * que si la demande est acceptée, et la notification du worker attend la fin de la transaction.
+     */
+    @Transactional
+    public JobDto correct(MemberIdentity actor, UUID id, MultipartFile file) {
+        ProcessingJob job = findVisible(actor, id);
+        if (file.isEmpty() || !isMusicXml(file.getOriginalFilename())) {
+            throw ApiException.badRequest(NOT_MUSICXML);
+        }
+        if (!publications.partIdsByJob(List.of(id)).isEmpty()) {
+            throw ApiException.conflict(PUBLISHED);
+        }
+        if (jobs.requestRevision(id, JobKind.CORRECT.name(), null) == 0) {
+            throw ApiException.conflict(NOT_CORRECTABLE);
+        }
+        try (InputStream content = file.getInputStream()) {
+            storage.write(job.correctionPath(), content);
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
+        return get(actor, id);
+    }
+
+    private static boolean isMusicXml(@Nullable String filename) {
+        String name = filename == null ? "" : filename.toLowerCase(Locale.ROOT);
+        return name.endsWith(".musicxml") || name.endsWith(".xml") || name.endsWith(".mxl");
+    }
+
     /** Regrave une partie d'un essai sans compte ; il expire toujours 24 h après son traitement. */
     @Transactional
     public PublicJobDto engraveTrial(String token, int part, EngravingRequest request) {
@@ -315,7 +350,7 @@ public class JobService {
     private void requestEngraving(UUID id, EngravingRequest request) {
         engravingRules.check(request.portrait());
         engravingRules.check(request.landscape());
-        if (jobs.requestEngraving(id, worker.write(request)) == 0) {
+        if (jobs.requestRevision(id, JobKind.ENGRAVE.name(), worker.write(request)) == 0) {
             throw ApiException.conflict(NOT_ENGRAVABLE);
         }
     }
@@ -436,6 +471,7 @@ public class JobService {
                 job.getId(),
                 job.getStatus(),
                 job.isReengraving(),
+                job.getKind(),
                 job.isNotifyByEmail(),
                 job.getOriginalFilename(),
                 job.getRequest(),

@@ -2,7 +2,7 @@
 
 from typing import Protocol
 
-from jobs.model import EngravingSuccess, JobSuccess, QueuedJob
+from jobs.model import QueuedJob, Success
 
 
 class QueueUnavailableError(Exception):
@@ -15,9 +15,7 @@ class JobQueue(Protocol):
         (le musicien attend devant l'aperçu), puis membres, puis essais sans compte."""
         ...
 
-    def succeed(
-        self, job: QueuedJob, worker_id: str, success: JobSuccess | EngravingSuccess
-    ) -> bool:
+    def succeed(self, job: QueuedJob, worker_id: str, success: Success) -> bool:
         """Range le résultat ; faux si le bail a été perdu entre-temps."""
         ...
 

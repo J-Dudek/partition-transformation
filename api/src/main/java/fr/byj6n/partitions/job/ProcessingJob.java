@@ -166,9 +166,14 @@ public class ProcessingJob extends AssignedIdEntity {
         return submittedBy;
     }
 
-    /** Regravure demandée et pas encore terminée. */
+    /** Dernier travail demandé : traitement, regravure ou correction. */
+    public JobKind getKind() {
+        return kind;
+    }
+
+    /** Regravure (nouveaux réglages ou MusicXML corrigé) demandée et pas encore terminée. */
     public boolean isReengraving() {
-        return kind == JobKind.ENGRAVE && (status == JobStatus.PENDING || status == JobStatus.RUNNING);
+        return kind != JobKind.PROCESS && (status == JobStatus.PENDING || status == JobStatus.RUNNING);
     }
 
     /** Essai sans compte : hors de portée des membres et du catalogue. */
@@ -208,6 +213,12 @@ public class ProcessingJob extends AssignedIdEntity {
     String originalPath(int page) {
         // convention du worker : ResultPaths.original dans worker/jobs/storage.py
         return resultFolder() + "/original-" + page + ".jpg";
+    }
+
+    /** MusicXML corrigé envoyé par le musicien, lu par le worker. */
+    String correctionPath() {
+        // convention du worker : ResultPaths.correction dans worker/jobs/storage.py
+        return resultFolder() + "/correction";
     }
 
     /** Chemin sur le volume d'un fichier produit par le worker. */

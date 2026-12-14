@@ -11,6 +11,7 @@ import org.jspecify.annotations.Nullable;
  *
  * @param originalPages pages de l'original d'où vient la partie, montrées à côté de la gravure ; aucune
  *     pour un traitement plus ancien ou quand le worker n'a pas pu les apparier
+ * @param corrected les notes viennent du MusicXML corrigé par le musicien, plus de la reconnaissance
  */
 public record JobResult(
         Metadata metadata,
@@ -19,7 +20,8 @@ public record JobResult(
         Engravings engravings,
         @Nullable String transposition,
         List<Integer> skippedPages,
-        @JsonSetter(nulls = Nulls.AS_EMPTY) int originalPages) {
+        @JsonSetter(nulls = Nulls.AS_EMPTY) int originalPages,
+        @JsonSetter(nulls = Nulls.AS_EMPTY) boolean corrected) {
 
     /** Gravure de la partie dans chaque sens de page A5. */
     public record Engravings(Engraving portrait, Engraving landscape) {}

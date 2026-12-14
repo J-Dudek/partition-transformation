@@ -6,17 +6,16 @@ simuler dans les tests unitaires.
 
 import re
 import subprocess
-import zipfile
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
-from xml.etree import ElementTree
 
 from PIL import Image
 
 from pipeline.config import DEFAULT_CONFIG, PipelineConfig
 from pipeline.errors import OmrError
+from pipeline.musicxml import MusicXmlReadError, decode_musicxml
 from pipeline.preprocess import PreprocessedPage
 
 _MUSICXML_SUFFIXES = {".mxl", ".xml", ".musicxml"}
@@ -122,25 +121,9 @@ def _movement_order(path: Path) -> tuple[int, str]:
 
 def _read_musicxml(path: Path) -> str:
     try:
-        if path.suffix.lower() != ".mxl":
-            return path.read_text(encoding="utf-8")
-        with zipfile.ZipFile(path) as archive:
-            return archive.read(_root_file(archive)).decode("utf-8")
-    except (zipfile.BadZipFile, KeyError, UnicodeDecodeError, ElementTree.ParseError) as error:
+        return decode_musicxml(path.read_bytes())
+    except MusicXmlReadError as error:
         raise OmrError("Le résultat de la reconnaissance est illisible.") from error
-
-
-def _root_file(archive: zipfile.ZipFile) -> str:
-    names = archive.namelist()
-    if "META-INF/container.xml" in names:
-        container = ElementTree.fromstring(archive.read("META-INF/container.xml"))
-        rootfile = container.find(".//rootfile")
-        if rootfile is not None and rootfile.get("full-path"):
-            return str(rootfile.get("full-path"))
-    candidates = [name for name in names if name.endswith(".xml") and "META-INF" not in name]
-    if not candidates:
-        raise KeyError("aucun document MusicXML dans l'archive")
-    return candidates[0]
 
 
 def _tail(text: str) -> str:

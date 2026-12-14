@@ -57,6 +57,7 @@ par champ pour les saisies invalides.
 | GET     | `/api/jobs/{id}/original/{page}`   |         | page de l'original (JPEG, de 1 à `result.originalPages`), à comparer avec la gravure |
 | DELETE  | `/api/jobs/{id}`                   |         | supprime un dépôt et ses fichiers (409 en traitement ou publié) |
 | POST    | `/api/jobs/{id}/engraving`         |         | regrave avec d'autres réglages (202, voir ci-dessous) |
+| POST    | `/api/jobs/{id}/musicxml`          |         | remplace la lecture par un MusicXML corrigé (multipart `file`, 202, voir ci-dessous) |
 | POST    | `/api/jobs/{id}/publication`       |         | publie la partie au catalogue                |
 | GET     | `/api/jobs/{id}/file/archive`      |         | PDF (deux sens) de chaque partie prête du même fichier, en ZIP |
 | POST    | `/api/jobs/{id}/file/publication`  |         | publie les parties prêtes du fichier (409 si une est en cours) |
@@ -100,6 +101,14 @@ les autres traitements ; `result` décrit la gravure précédente jusque-là. Si
 échoue, le job redevient `SUCCEEDED` avec l'ancienne gravure et `errorMessage`. Refusé (409)
 tant que la partition n'est pas prête et une fois la partie publiée. La date de fin, donc
 l'expiration d'un essai, ne change pas.
+
+### Correction par un MusicXML
+
+Un membre peut remplacer la lecture d'Audiveris par le MusicXML corrigé dans MuseScore
+(`.musicxml`, `.xml` ou `.mxl`, 400 sinon). L'API le range à `results/<id>/correction` et remet le
+job en file (`kind = 'CORRECT'`, `reengraving` vrai) ; le worker le contrôle et le grave avec
+l'en-tête et les derniers réglages, puis `result.corrected` passe à vrai. Mêmes conditions (409)
+et même repli en cas d'échec que la regravure ; `kind` dit laquelle des deux a échoué.
 
 ### Essai sans compte
 

@@ -36,6 +36,7 @@ class WorkerJsonTest {
         assertThat(result.transposition()).isEqualTo("P5");
         assertThat(result.skippedPages()).containsExactly(0);
         assertThat(result.originalPages()).isEqualTo(2);
+        assertThat(result.corrected()).isFalse();
     }
 
     @Test
@@ -48,7 +49,10 @@ class WorkerJsonTest {
                  "transposition": null, "skipped_pages": []}
                 """;
 
-        assertThat(worker.read(json, JobResult.class).originalPages()).isZero();
+        JobResult result = worker.read(json, JobResult.class);
+
+        assertThat(result.originalPages()).isZero();
+        assertThat(result.corrected()).isFalse();
     }
 
     @Test

@@ -46,6 +46,7 @@ export function result(overrides: Partial<JobResult> = {}): JobResult {
     transposition: null,
     skippedPages: [],
     originalPages: 0,
+    corrected: false,
     ...overrides,
   };
 }
@@ -68,6 +69,7 @@ export function job(overrides: Partial<Job> = {}): Job {
     id: 'job-1',
     status: 'PENDING',
     reengraving: false,
+    kind: 'PROCESS',
     originalFilename: 'marche.pdf',
     request: {
       title: null,
@@ -118,6 +120,7 @@ export function publicJob(overrides: Partial<PublicJob> = {}): PublicJob {
   const {
     status,
     reengraving,
+    kind,
     originalFilename,
     request,
     result,
@@ -130,6 +133,7 @@ export function publicJob(overrides: Partial<PublicJob> = {}): PublicJob {
   return {
     status,
     reengraving,
+    kind,
     originalFilename,
     request,
     result,

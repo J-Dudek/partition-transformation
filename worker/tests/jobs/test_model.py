@@ -4,6 +4,7 @@ import uuid
 from jobs.contracts import JOB_RESULT_EXAMPLE
 from jobs.model import (
     Json,
+    describe_correction,
     describe_engravings,
     describe_result,
     header_from_metadata,
@@ -14,7 +15,7 @@ from pipeline.config import Orientation
 from pipeline.instruments import get_instrument
 from pipeline.layout import LayoutSettings
 from pipeline.metadata import ScoreMetadata
-from pipeline.process import Engraving, PartResult
+from pipeline.process import Correction, Engraving, PartResult
 from pipeline.render_pdf import PageHeader
 from pipeline.validate import Issue, Severity
 from tests.repository import CONTRACTS
@@ -86,6 +87,21 @@ def test_un_reglage_absent_reste_automatique() -> None:
     assert parse_layouts(None) == {}
     assert parse_layouts({"portrait": {"staff_height_mm": 7}}) == {
         Orientation.PORTRAIT: LayoutSettings(staff_height_mm=7.0)
+    }
+
+
+def test_une_correction_met_a_jour_le_controle_et_les_gravures_seulement() -> None:
+    part = _part()
+    correction = Correction(part.engravings, "<score-partwise/>", part.issues, needs_review=True)
+
+    update = describe_correction(correction)
+
+    described = describe_result(part, skipped_pages=())
+    assert update == {
+        "issues": described["issues"],
+        "needs_review": True,
+        "engravings": described["engravings"],
+        "corrected": True,
     }
 
 

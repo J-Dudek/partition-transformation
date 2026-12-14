@@ -126,7 +126,12 @@ export interface JobResult {
   skippedPages: number[];
   /** Pages de l'original d'où vient la partie, à comparer avec la gravure ; 0 si aucune. */
   originalPages: number;
+  /** Les notes viennent du MusicXML corrigé par le musicien, plus de la reconnaissance. */
+  corrected: boolean;
 }
+
+/** Dernier travail demandé : traitement du dépôt, regravure, ou correction par un MusicXML. */
+export type JobKind = 'PROCESS' | 'ENGRAVE' | 'CORRECT';
 
 /** Partie tirée d'un fichier déposé : un fichier qui en enchaîne plusieurs est découpé. */
 export interface FilePart {
@@ -139,8 +144,13 @@ export interface FilePart {
 /** Ce que montre un traitement, déposé par un membre ou lors d'un essai sans compte. */
 export interface JobState {
   status: JobStatus;
-  /** Regravure demandée et pas encore terminée : `result` décrit la précédente. */
+  /**
+   * Regravure (nouveaux réglages ou MusicXML corrigé) demandée et pas encore terminée : `result`
+   * décrit la précédente.
+   */
   reengraving: boolean;
+  /** Ce dont parlent `reengraving` et `errorMessage`. */
+  kind: JobKind;
   originalFilename: string | null;
   request: JobRequest;
   result: JobResult | null;

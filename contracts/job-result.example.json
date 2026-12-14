@@ -42,5 +42,6 @@
   "skipped_pages": [
     0
   ],
-  "original_pages": 2
+  "original_pages": 2,
+  "corrected": false
 }

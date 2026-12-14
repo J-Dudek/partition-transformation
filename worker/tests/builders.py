@@ -3,6 +3,7 @@
 """Constructeurs de données de test : portées synthétiques et MusicXML music21."""
 
 import io
+import zipfile
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import cast
@@ -377,3 +378,18 @@ def engraved_page(
     png = cairosvg.svg2png(bytestring=svg.encode(), dpi=dpi, background_color="white")
     assert png is not None
     return np.asarray(Image.open(io.BytesIO(png)).convert("L"), dtype=np.uint8)
+
+
+def build_mxl(document: str, *, container: bool = True) -> bytes:
+    """MusicXML compressé (.mxl), comme MuseScore l'exporte : le document et, d'ordinaire, le
+    `META-INF/container.xml` qui le désigne."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        if container:
+            archive.writestr(
+                "META-INF/container.xml",
+                '<container><rootfiles><rootfile full-path="partie.musicxml"/></rootfiles>'
+                "</container>",
+            )
+        archive.writestr("partie.musicxml", document)
+    return buffer.getvalue()

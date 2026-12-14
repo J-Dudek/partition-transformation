@@ -6,7 +6,10 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
- * @param reengraving regravure demandée et pas encore terminée : {@code result} décrit la précédente
+ * @param reengraving regravure (nouveaux réglages ou MusicXML corrigé) demandée et pas encore terminée :
+ *     {@code result} décrit la précédente
+ * @param kind dernier travail demandé (traitement, regravure ou correction) : ce dont parlent
+ *     {@code reengraving} et {@code errorMessage}
  * @param notifyByEmail le membre recevra un e-mail à la fin du traitement
  * @param errorMessage message destiné au musicien quand le traitement, ou la dernière regravure, a échoué
  * @param partId partie du catalogue issue de ce traitement, une fois publiée
@@ -18,6 +21,7 @@ public record JobDto(
         UUID id,
         JobStatus status,
         boolean reengraving,
+        JobKind kind,
         boolean notifyByEmail,
         @Nullable String originalFilename,
         JobRequest request,

@@ -13,6 +13,8 @@ import pytest
 from psycopg.conninfo import make_conninfo
 
 from jobs.model import (
+    CorrectionSuccess,
+    CorrectJob,
     EngraveJob,
     EngravingSuccess,
     Job,
@@ -23,6 +25,7 @@ from jobs.model import (
 )
 from jobs.postgres import INTERRUPTED, PostgresJobQueue
 from jobs.queue import QueueUnavailableError
+from jobs.storage import result_paths
 from pipeline.config import Orientation
 from pipeline.layout import LayoutSettings
 from pipeline.render_pdf import PageHeader
@@ -390,4 +393,74 @@ def test_une_regravure_abandonnee_sans_tentative_restante_garde_la_gravure(
 
     row = job_row(job_id)
     assert (row["status"], row["error_message"]) == ("SUCCEEDED", INTERRUPTED)
+    assert row["finished_at"] == before["finished_at"]
+
+
+# --- Correction ----------------------------------------------------------------------------
+
+
+CORRECTED = CorrectionSuccess(
+    ENGRAVED.pdf_paths,
+    {
+        "issues": [],
+        "needs_review": False,
+        "engravings": ENGRAVED.engravings,
+        "corrected": True,
+    },
+)
+
+
+def test_une_correction_passe_avant_les_autres_traitements(
+    queue: PostgresJobQueue, insert_job: InsertJob
+) -> None:
+    insert_job(age_s=60)
+    correction = insert_job(age_s=10, correct=True)
+    assert _claim(queue).id == correction
+
+
+def test_une_correction_reservee_porte_son_fichier_ses_reglages_et_son_en_tete(
+    queue: PostgresJobQueue, insert_job: InsertJob
+) -> None:
+    job_id = insert_job(correct=True, engrave=LAYOUT)
+
+    job = _claim(queue)
+
+    assert isinstance(job, CorrectJob)
+    assert job.id == job_id
+    assert job.correction_path == result_paths(job_id).correction
+    assert job.layouts == {Orientation.PORTRAIT: LayoutSettings(7.2, None, 4)}
+    assert job.header == PageHeader("Marche", "Trompette Sib 2", "Anonyme")
+
+
+def test_une_correction_reussie_remplace_le_controle_et_les_gravures(
+    queue: PostgresJobQueue, insert_job: InsertJob, job_row: JobRow
+) -> None:
+    job_id = insert_job(correct=True)
+    before = job_row(job_id)
+
+    assert queue.succeed(_claim(queue), "nas-1", CORRECTED)
+
+    row = job_row(job_id)
+    assert row["status"] == "SUCCEEDED"
+    assert row["result"] == {**before["result"], **CORRECTED.result_update}
+    assert row["musicxml_path"] == before["musicxml_path"]
+    assert row["finished_at"] == before["finished_at"]
+
+
+def test_une_correction_refusee_garde_la_partie_precedente(
+    queue: PostgresJobQueue, insert_job: InsertJob, job_row: JobRow
+) -> None:
+    job_id = insert_job(correct=True)
+    before = job_row(job_id)
+
+    assert queue.fail(
+        _claim(queue), "nas-1", "Ce fichier n'est pas un MusicXML.", "", retry_in_s=None
+    )
+
+    row = job_row(job_id)
+    assert (row["status"], row["error_message"]) == (
+        "SUCCEEDED",
+        "Ce fichier n'est pas un MusicXML.",
+    )
+    assert row["result"] == before["result"]
     assert row["finished_at"] == before["finished_at"]

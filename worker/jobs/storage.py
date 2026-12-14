@@ -64,6 +64,11 @@ class ResultPaths:
     def musicxml(self) -> str:
         return f"{self.folder}/partie.musicxml"
 
+    @property
+    def correction(self) -> str:
+        """MusicXML corrigé envoyé par le musicien (rangé par l'API, en clair ou compressé)."""
+        return f"{self.folder}/correction"
+
     def original(self, page: int) -> str:
         """Page de l'original, à partir de 1."""
         return f"{self.folder}/original-{page}.jpg"

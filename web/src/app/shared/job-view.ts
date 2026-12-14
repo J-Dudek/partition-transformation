@@ -21,7 +21,8 @@ import { SharePdf } from './share-pdf';
  * Résultat d'un traitement, déposé par un membre ou lors d'un essai sans compte : avancement ou
  * échec, puis caractéristiques, anomalies, téléchargements et aperçu (PDF ou notes reconnues). Le
  * contenu projeté prend place en tête des actions (publication pour un membre). Une partie
- * modifiable se regrave avec d'autres réglages de mise en page (`engrave`). Quand le traitement a
+ * modifiable se regrave avec d'autres réglages de mise en page (`engrave`) ; celle d'un membre se
+ * remplace par un MusicXML corrigé dans MuseScore (`correct`). Quand le traitement a
  * gardé l'original, gravure et original se comparent côte à côte en plein écran.
  */
 @Component({
@@ -53,8 +54,13 @@ import { SharePdf } from './share-pdf';
               @if (job().errorMessage; as failure) {
                 <div class="j6n-alert j6n-alert--warning" role="status">
                   <div class="j6n-alert__body">
-                    <p class="j6n-alert__title">La dernière regravure a échoué</p>
-                    <p>{{ failure }} La mise en page précédente est conservée.</p>
+                    @if (job().kind === 'CORRECT') {
+                      <p class="j6n-alert__title">Le MusicXML corrigé n’a pas été pris en compte</p>
+                      <p>{{ failure }} La partie précédente est conservée.</p>
+                    } @else {
+                      <p class="j6n-alert__title">La dernière regravure a échoué</p>
+                      <p>{{ failure }} La mise en page précédente est conservée.</p>
+                    }
                   </div>
                 </div>
               }
@@ -78,6 +84,12 @@ import { SharePdf } from './share-pdf';
                     <dd>{{ transposition() }}</dd>
                   </div>
                 }
+                @if (result.corrected) {
+                  <div class="facts__item facts__item--wide">
+                    <dt>Notes</dt>
+                    <dd>MusicXML corrigé par vos soins</dd>
+                  </div>
+                }
               </dl>
 
               @if (result.needsReview) {
@@ -86,7 +98,12 @@ import { SharePdf } from './share-pdf';
                     <p class="j6n-alert__title">Reconnaissance à vérifier</p>
                     <p>
                       Beaucoup de mesures semblent mal reconnues. Comparez avec l'original ; au
-                      besoin, corrigez le MusicXML dans MuseScore puis déposez-le à nouveau.
+                      besoin, corrigez le MusicXML dans MuseScore
+                      @if (correctable()) {
+                        puis envoyez-le avec « Remplacer par un MusicXML corrigé ».
+                      } @else {
+                        puis déposez-le à nouveau.
+                      }
                     </p>
                   </div>
                 </div>
@@ -157,6 +174,23 @@ import { SharePdf } from './share-pdf';
                 >
                   Télécharger le MusicXML
                 </a>
+                @if (correctable()) {
+                  <label class="j6n-btn j6n-btn--ghost j6n-btn--block correct">
+                    Remplacer par un MusicXML corrigé
+                    <input
+                      type="file"
+                      class="j6n-sr-only"
+                      accept=".musicxml,.mxl,.xml"
+                      aria-describedby="correct-hint"
+                      (change)="sendCorrection($event)"
+                    />
+                  </label>
+                  <p id="correct-hint" class="j6n-hint">
+                    Ouvrez le MusicXML dans MuseScore, corrigez les notes, puis exportez-le (Fichier
+                    › Exporter › MusicXML) : la partie est contrôlée et regravée, sans nouvelle
+                    reconnaissance.
+                  </p>
+                }
               </div>
             </div>
 
@@ -255,7 +289,10 @@ import { SharePdf } from './share-pdf';
         <div class="waiting j6n-stack j6n-gap-4" aria-live="polite">
           <app-notes-loader />
           <p>
-            @if (job().reengraving) {
+            @if (job().reengraving && job().kind === 'CORRECT') {
+              Contrôle et gravure de votre MusicXML corrigé : les nouveaux PDF arrivent dans
+              quelques secondes.
+            } @else if (job().reengraving) {
               Regravure avec vos réglages : les nouveaux PDF arrivent dans quelques secondes.
             } @else if (job().status === 'PENDING') {
               En file d’attente : le traitement démarre dès que le serveur est libre.
@@ -360,6 +397,10 @@ import { SharePdf } from './share-pdf';
     .download > a {
       flex: 1;
     }
+    .correct:focus-within {
+      outline: 2px solid var(--j6n-accent);
+      outline-offset: 2px;
+    }
     .waiting {
       padding-block: var(--j6n-space-6);
       text-align: center;
@@ -461,10 +502,14 @@ export class JobView {
   readonly retryLink = input.required<string>();
   /** La mise en page peut encore être réglée (pas une fois la partie publiée). */
   readonly editable = input(false);
+  /** La lecture d'Audiveris peut être remplacée par un MusicXML corrigé (membre, avant publication). */
+  readonly correctable = input(false);
   /** Le membre a demandé un courriel à la fin du traitement. */
   readonly notifyByEmail = input(false);
   /** Regravure demandée avec ces réglages ; la page l'envoie puis suit le dépôt. */
   readonly engrave = output<EngravingRequest>();
+  /** MusicXML corrigé à graver à la place de la lecture ; la page l'envoie puis suit le dépôt. */
+  readonly correct = output<File>();
 
   protected readonly error = signal('');
   protected readonly musicXml = signal<string | null>(null);
@@ -517,6 +562,18 @@ export class JobView {
   protected submit(request: EngravingRequest): void {
     this.editing.set(false);
     this.engrave.emit(request);
+  }
+
+  /** Les notes vont changer : l'aperçu les rechargera depuis la gravure du MusicXML corrigé. */
+  protected sendCorrection(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (file) {
+      this.musicXml.set(null);
+      this.view.set('portrait');
+      this.correct.emit(file);
+    }
   }
 
   private async loadMusicXml(): Promise<void> {

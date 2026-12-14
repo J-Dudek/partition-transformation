@@ -9,7 +9,7 @@ from pathlib import Path
 
 from pipeline.collate import collate
 from pipeline.config import DEFAULT_CONFIG, Orientation, PipelineConfig
-from pipeline.errors import MetadataError, TransposeError
+from pipeline.errors import MetadataError, TransposeError, ValidationError
 from pipeline.ingest import ingest
 from pipeline.instruments import get_instrument
 from pipeline.layout import LayoutSettings, layout
@@ -19,6 +19,7 @@ from pipeline.metadata import (
     drop_title_echo,
     extract_metadata,
 )
+from pipeline.musicxml import MusicXmlReadError, decode_musicxml
 from pipeline.omr import CommandRunner, recognize, run_command
 from pipeline.preprocess import PreprocessedPage, preprocess
 from pipeline.render_pdf import PageHeader, render_pdf
@@ -76,6 +77,23 @@ class ProcessResult:
     parts: tuple[PartResult, ...]
     """Une partie par instrument ou pupitre trouvé dans le fichier, dans son ordre."""
     skipped_pages: tuple[int, ...]
+
+
+@dataclass(frozen=True)
+class Correction:
+    """Partie corrigée par le musicien (dans MuseScore, d'après le MusicXML téléchargé),
+    contrôlée de nouveau et regravée."""
+
+    engravings: tuple[Engraving, ...]
+    musicxml: str
+    issues: tuple[Issue, ...]
+    needs_review: bool
+
+
+NOT_MUSICXML = (
+    "Ce fichier n'est pas un MusicXML lisible : exportez la partition depuis MuseScore au format "
+    "MusicXML (.musicxml ou .mxl)."
+)
 
 
 def process(
@@ -175,6 +193,29 @@ def _finish(
         needs_review=report.needs_review,
         transposition=transposition,
         originals=originals,
+    )
+
+
+def correct(
+    data: bytes,
+    header: PageHeader,
+    *,
+    layouts: Mapping[Orientation, LayoutSettings] | None = None,
+    config: PipelineConfig = DEFAULT_CONFIG,
+) -> Correction:
+    """Remplace la lecture d'Audiveris par le MusicXML corrigé du musicien, sans nouvelle
+    reconnaissance : contrôle, puis gravure avec le même en-tête et les mêmes réglages. La partie
+    est déjà écrite pour son instrument (transposée s'il le fallait)."""
+    try:
+        document = decode_musicxml(data)
+    except MusicXmlReadError as error:
+        raise ValidationError(NOT_MUSICXML, details=str(error)) from error
+    report = validate([document], config=config)
+    return Correction(
+        engravings=engrave(report.musicxml, header, layouts=layouts, config=config),
+        musicxml=report.musicxml,
+        issues=report.issues,
+        needs_review=report.needs_review,
     )
 
 

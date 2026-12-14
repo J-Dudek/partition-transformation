@@ -5,16 +5,17 @@ import numpy as np
 import pytest
 
 from pipeline.config import Orientation, PipelineConfig
-from pipeline.errors import MetadataError, PreprocessError, TransposeError
+from pipeline.errors import MetadataError, PreprocessError, TransposeError, ValidationError
 from pipeline.layout import LayoutSettings, layout
 from pipeline.metadata import MetadataOverrides
 from pipeline.musicxml import measures_in, parse_score, text_expressions
 from pipeline.omr import CommandResult
-from pipeline.process import ProcessRequest, engrave, process
+from pipeline.process import ProcessRequest, correct, engrave, process
 from pipeline.render_pdf import PageHeader, render_pdf
 from tests.builders import (
     SheetSpec,
     StaffSpec,
+    build_mxl,
     build_part_set_xml,
     build_score_xml,
     decode_image,
@@ -257,6 +258,49 @@ def test_un_conducteur_donne_une_partie_par_instrument_avec_sa_page_originale(
     assert [len(part.originals) for part in result.parts] == [1, 1]
     for part in result.parts:
         assert len(parse_score(part.musicxml).parts) == 1
+
+
+HEADER = PageHeader("Marche", "Trompette Sib 2")
+
+
+def test_une_partie_corrigee_est_controlee_et_regravee_sans_reconnaissance(
+    config: PipelineConfig,
+) -> None:
+    corrected_xml = build_score_xml(measures=6)
+
+    corrected = correct(build_mxl(corrected_xml), HEADER, config=config)
+
+    assert [engraving.orientation for engraving in corrected.engravings] == list(Orientation)
+    for engraving in corrected.engravings:
+        text = " ".join(page.text for page in read_pages(engraving.pdf))
+        assert "Marche" in text
+        assert "Trompette Sib 2" in text
+    assert corrected.issues == ()
+    assert not corrected.needs_review
+    assert len(measures_in(parse_score(corrected.musicxml).parts[0])) == 6
+
+
+def test_une_partie_corrigee_garde_les_reglages_de_mise_en_page(config: PipelineConfig) -> None:
+    settings = LayoutSettings(measures_per_system=2)
+    corrected = correct(
+        build_score_xml(measures=6).encode("utf-8"),
+        HEADER,
+        layouts={Orientation.PORTRAIT: settings},
+        config=config,
+    )
+    assert corrected.engravings[0].layout == settings
+    assert corrected.engravings[1].layout == LayoutSettings()
+
+
+def test_une_correction_signale_ce_qui_reste_douteux(config: PipelineConfig) -> None:
+    doubtful = build_score_xml(measures=4, overfull_measures=(3,))
+    corrected = correct(doubtful.encode("utf-8"), HEADER, config=config)
+    assert [issue.measure for issue in corrected.issues] == [3]
+
+
+def test_un_fichier_qui_n_est_pas_un_musicxml_est_explique(config: PipelineConfig) -> None:
+    with pytest.raises(ValidationError, match=r"MusicXML \(\.musicxml ou \.mxl\)"):
+        correct(b"%PDF-1.7 une partition imprimee", HEADER, config=config)
 
 
 def _width(jpeg: bytes) -> int:

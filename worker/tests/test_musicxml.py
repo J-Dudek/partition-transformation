@@ -1,5 +1,13 @@
-from pipeline.musicxml import export_score, measures_in, parse_score
-from tests.builders import build_score_xml
+import pytest
+
+from pipeline.musicxml import (
+    MusicXmlReadError,
+    decode_musicxml,
+    export_score,
+    measures_in,
+    parse_score,
+)
+from tests.builders import build_mxl, build_score_xml
 
 
 def test_l_export_n_invente_ni_titre_ni_compositeur() -> None:
@@ -19,3 +27,24 @@ def test_l_export_ne_complete_pas_les_mesures_incompletes() -> None:
     score = parse_score(build_score_xml(measures=2, broken_measures=[1]))
     first = measures_in(parse_score(export_score(score)).parts[0])[0]
     assert first.highestTime < 4
+
+
+def test_un_musicxml_se_lit_en_clair_ou_compresse(short_part_xml: str) -> None:
+    assert decode_musicxml(short_part_xml.encode("utf-8")) == short_part_xml
+    assert decode_musicxml(build_mxl(short_part_xml)) == short_part_xml
+    assert decode_musicxml(build_mxl(short_part_xml, container=False)) == short_part_xml
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"%PDF-1.7 une partition imprimee",
+        b"<score-timewise/>",
+        b"<score-partwise",
+        "<score-partwise>é</score-partwise>".encode("latin-1"),
+        b"PK\x03\x04 archive tronquee",
+    ],
+)
+def test_ce_qui_n_est_pas_un_musicxml_est_refuse(data: bytes) -> None:
+    with pytest.raises(MusicXmlReadError):
+        decode_musicxml(data)

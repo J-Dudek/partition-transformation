@@ -17,6 +17,7 @@ describe('JobPage', () => {
     publish: vi.fn(),
     delete: vi.fn(),
     engrave: vi.fn(),
+    correct: vi.fn(),
     publishFile: vi.fn(),
     deleteFile: vi.fn(),
     files: vi.fn((id: string) => ({
@@ -54,6 +55,7 @@ describe('JobPage', () => {
     musicXml.mockReset().mockResolvedValue('<score-partwise/>');
     service.delete.mockReset().mockResolvedValue(null);
     service.engrave.mockReset();
+    service.correct.mockReset();
     service.publishFile.mockReset().mockResolvedValue([]);
     service.deleteFile.mockReset().mockResolvedValue(null);
   });
@@ -275,7 +277,12 @@ describe('JobPage', () => {
 
   it('signale l’échec de la dernière regravure, la mise en page précédente restant valable', async () => {
     service.get.mockResolvedValue(
-      job({ status: 'SUCCEEDED', result: result(), errorMessage: 'Mise en page impossible.' }),
+      job({
+        status: 'SUCCEEDED',
+        kind: 'ENGRAVE',
+        result: result(),
+        errorMessage: 'Mise en page impossible.',
+      }),
     );
     const { element } = await open();
     expect(element.textContent).toContain('La dernière regravure a échoué');
@@ -287,6 +294,64 @@ describe('JobPage', () => {
     service.get.mockResolvedValue(job({ status: 'SUCCEEDED', result: result(), partId: 'part-1' }));
     const { element } = await open();
     expect(element.textContent).not.toContain('Ajuster la mise en page');
+    expect(element.textContent).not.toContain('Remplacer par un MusicXML corrigé');
+  });
+
+  it('remplace la lecture par le MusicXML corrigé puis suit sa gravure', async () => {
+    service.get.mockResolvedValue(job({ status: 'SUCCEEDED', result: result() }));
+    const pending = job({
+      status: 'PENDING',
+      reengraving: true,
+      kind: 'CORRECT',
+      result: result(),
+    });
+    service.correct.mockResolvedValue(pending);
+    const { fixture, element } = await open();
+    const input = element.querySelector<HTMLInputElement>('.correct input[type="file"]')!;
+    expect(input.closest('label')!.textContent).toContain('Remplacer par un MusicXML corrigé');
+    expect(input.accept).toBe('.musicxml,.mxl,.xml');
+    const file = new File(['<score-partwise/>'], 'partie.musicxml');
+    service.get.mockResolvedValueOnce(pending);
+
+    Object.defineProperty(input, 'files', { value: [file] });
+    input.dispatchEvent(new Event('change'));
+
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(element.textContent).toContain('Contrôle et gravure de votre MusicXML corrigé');
+    });
+    expect(service.correct).toHaveBeenCalledWith('job-1', file);
+    service.get.mockResolvedValue(
+      job({ status: 'SUCCEEDED', kind: 'CORRECT', result: result({ corrected: true }) }),
+    );
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(element.textContent).toContain('MusicXML corrigé par vos soins');
+    });
+  });
+
+  it('explique pourquoi le MusicXML corrigé n’a pas été pris en compte', async () => {
+    service.get.mockResolvedValue(
+      job({
+        status: 'SUCCEEDED',
+        kind: 'CORRECT',
+        result: result(),
+        errorMessage: 'Ce fichier n’est pas un MusicXML lisible.',
+      }),
+    );
+    const { element } = await open();
+    expect(element.textContent).toContain('Le MusicXML corrigé n’a pas été pris en compte');
+    expect(element.textContent).toContain('Ce fichier n’est pas un MusicXML lisible.');
+    expect(element.textContent).toContain('La partie précédente est conservée.');
+    expect(element.textContent).not.toContain('La dernière regravure a échoué');
+  });
+
+  it('propose d’envoyer la partie corrigée quand la reconnaissance est douteuse', async () => {
+    service.get.mockResolvedValue(
+      job({ status: 'SUCCEEDED', result: result({ needsReview: true }) }),
+    );
+    const { element } = await open();
+    expect(element.textContent).toContain('« Remplacer par un MusicXML corrigé »');
   });
 
   it('mène aux autres parties découpées dans le même fichier', async () => {

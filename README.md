@@ -27,6 +27,9 @@ partie), côte à côte ; Échap ou « Quitter » ramène à la page.
 L'aperçu des notes reconnues s'écoute (Web Audio, au tempo écrit ou plus lent) : la mesure jouée
 est surlignée, et un appui sur une mesure fait écouter à partir d'elle. Une fausse note ou un
 rythme faux s'entend plus vite qu'il ne se voit.
+Quand la reconnaissance reste fautive, le membre corrige le MusicXML téléchargé dans MuseScore et
+le renvoie (« Remplacer par un MusicXML corrigé », `.musicxml` ou `.mxl`) : la partie est contrôlée
+et regravée avec le même en-tête et les mêmes réglages, sans nouvelle reconnaissance.
 Le membre qui dépose peut demander un courriel à la fin du traitement : il ferme la page et
 revient par le lien quand la partition est prête (ou que le traitement a échoué).
 À côté de chaque PDF, un bouton de partage le confie au menu de partage du téléphone ou de
@@ -212,7 +215,6 @@ Audiveris occupe à lui seul les deux cœurs du DS220+.
   toutes les 3 s.
 - Regravure sans reconnaissance : corriger titre / instrument / pupitre d'une partie publiée en
   relançant seulement `metadata` → `render_pdf` sur le MusicXML existant.
-- Réimport d'un MusicXML corrigé dans MuseScore (l'API n'accepte aujourd'hui que PDF et images).
 - Plusieurs photos pour une même partie (aujourd'hui : un PDF multipage ou une photo par dépôt).
 - Correction de perspective des photos prises de biais (feuille non à plat).
 - Génération des parties de tout un pupitre, export MIDI pour travailler sa partie.

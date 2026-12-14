@@ -102,12 +102,14 @@ def insert_job(db: Database, submitter: uuid.UUID) -> InsertJob:
 
     ``trial`` : essai sans compte, sans membre mais avec l'empreinte d'un jeton secret.
     ``engrave`` : regravure demandée avec ces réglages, d'une partie traitée il y a une heure.
+    ``correct`` : MusicXML corrigé envoyé pour cette partie (réglages de ``engrave``, s'il y en a).
     """
 
     def insert(
         *,
         trial: bool = False,
         engrave: Json = None,
+        correct: bool = False,
         source_path: str | None = None,
         age_s: float = 0.0,
         run_in_s: float = 0.0,
@@ -119,14 +121,14 @@ def insert_job(db: Database, submitter: uuid.UUID) -> InsertJob:
         octave_shift: int = -1,
     ) -> uuid.UUID:
         job_id = uuid.uuid4()
-        if engrave is not None:
+        if engrave is not None or correct:
             folder = f"results/{job_id}"
             db.execute(
                 """
                 INSERT INTO processing_job
                     (id, source_path, submitted_by, max_attempts, created_at, kind, layout,
                      musicxml_path, portrait_pdf_path, landscape_pdf_path, result, finished_at)
-                VALUES (%s, %s, %s, %s, now() - make_interval(secs => %s), 'ENGRAVE', %s,
+                VALUES (%s, %s, %s, %s, now() - make_interval(secs => %s), %s, %s,
                         %s, %s, %s, %s, now() - interval '1 hour')
                 """,
                 (
@@ -135,6 +137,7 @@ def insert_job(db: Database, submitter: uuid.UUID) -> InsertJob:
                     submitter,
                     max_attempts,
                     age_s,
+                    "CORRECT" if correct else "ENGRAVE",
                     Jsonb(engrave),
                     f"{folder}/partie.musicxml",
                     f"{folder}/partie-portrait.pdf",

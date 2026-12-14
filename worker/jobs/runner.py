@@ -11,12 +11,16 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from jobs.model import (
+    CorrectionSuccess,
+    CorrectJob,
     EngraveJob,
     EngravingSuccess,
     Job,
     JobSuccess,
     PartOutput,
     QueuedJob,
+    Success,
+    describe_correction,
     describe_engravings,
     describe_result,
     part_job_id,
@@ -26,7 +30,15 @@ from jobs.storage import ResultPaths, Storage, StorageError, result_paths
 from pipeline.config import Orientation
 from pipeline.errors import PipelineError
 from pipeline.layout import LayoutSettings
-from pipeline.process import Engraving, PartResult, ProcessRequest, ProcessResult, engrave
+from pipeline.process import (
+    Correction,
+    Engraving,
+    PartResult,
+    ProcessRequest,
+    ProcessResult,
+    correct,
+    engrave,
+)
 from pipeline.render_pdf import PageHeader
 
 logger = logging.getLogger("jobs")
@@ -35,15 +47,28 @@ type Processor = Callable[[ProcessRequest, Path], ProcessResult]
 type Engraver = Callable[
     [str, PageHeader, Mapping[Orientation, LayoutSettings]], tuple[Engraving, ...]
 ]
+type Corrector = Callable[[bytes, PageHeader, Mapping[Orientation, LayoutSettings]], Correction]
 INTERNAL_ERROR = "Erreur interne pendant le traitement : un administrateur doit vérifier."
 MISSING_UPLOAD = "Le fichier déposé est introuvable : déposez-le à nouveau."
 MISSING_MUSICXML = "La partition reconnue est introuvable : déposez-la à nouveau."
+MISSING_CORRECTION = "Le MusicXML corrigé est introuvable : envoyez-le à nouveau."
+_MISSING: dict[type, str] = {
+    Job: MISSING_UPLOAD,
+    EngraveJob: MISSING_MUSICXML,
+    CorrectJob: MISSING_CORRECTION,
+}
 
 
 def engrave_part(
     musicxml: str, header: PageHeader, layouts: Mapping[Orientation, LayoutSettings]
 ) -> tuple[Engraving, ...]:
     return engrave(musicxml, header, layouts=layouts)
+
+
+def correct_part(
+    data: bytes, header: PageHeader, layouts: Mapping[Orientation, LayoutSettings]
+) -> Correction:
+    return correct(data, header, layouts=layouts)
 
 
 @contextmanager
@@ -62,6 +87,7 @@ class Runner:
     retry_delay_s: float
     workdirs: Callable[[], AbstractContextManager[Path]] = temporary_workdir
     engraver: Engraver = engrave_part
+    corrector: Corrector = correct_part
 
     def run_once(self) -> bool:
         """Traite au plus un job ; vrai si un job a été réclamé."""
@@ -72,8 +98,7 @@ class Runner:
         try:
             success = self._process(job)
         except StorageError as error:
-            missing = MISSING_UPLOAD if isinstance(job, Job) else MISSING_MUSICXML
-            kept = self._fail(job, missing, str(error), retry_in_s=None)
+            kept = self._fail(job, _MISSING[type(job)], str(error), retry_in_s=None)
         except PipelineError as error:
             kept = self._fail(job, error.message, error.details, retry_in_s=None)
         except Exception:  # toute autre erreur est un incident : on réessaie plus tard
@@ -92,9 +117,11 @@ class Runner:
             if not self.run_once():
                 self.queue.wait(poll_s)
 
-    def _process(self, job: QueuedJob) -> JobSuccess | EngravingSuccess:
+    def _process(self, job: QueuedJob) -> Success:
         if isinstance(job, EngraveJob):
             return self._engrave(job)
+        if isinstance(job, CorrectJob):
+            return self._correct(job)
         data = self.storage.read(job.source_path)
         with self.workdirs() as workdir:
             result = self.processor(job.request(data), workdir)
@@ -123,6 +150,16 @@ class Runner:
         engravings = self.engraver(musicxml, job.header, job.layouts)
         pdf_paths = self._write_pdfs(result_paths(job.id), engravings)
         return EngravingSuccess(pdf_paths, describe_engravings(engravings))
+
+    def _correct(self, job: CorrectJob) -> CorrectionSuccess:
+        """Correction : rien n'est écrit tant que le MusicXML n'est pas contrôlé et gravé dans
+        les deux sens ; la partition reconnue est alors remplacée."""
+        data = self.storage.read(job.correction_path)
+        correction = self.corrector(data, job.header, job.layouts)
+        paths = result_paths(job.id)
+        pdf_paths = self._write_pdfs(paths, correction.engravings)
+        self.storage.write(paths.musicxml, correction.musicxml.encode("utf-8"))
+        return CorrectionSuccess(pdf_paths, describe_correction(correction))
 
     def _write_pdfs(
         self, paths: ResultPaths, engravings: Sequence[Engraving]
