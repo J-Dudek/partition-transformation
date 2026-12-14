@@ -14,6 +14,7 @@ from jobs.model import (
 from pipeline.config import Orientation
 from pipeline.instruments import get_instrument
 from pipeline.layout import LayoutSettings
+from pipeline.locate import MeasureBox
 from pipeline.metadata import ScoreMetadata
 from pipeline.process import Correction, Engraving, PartResult
 from pipeline.render_pdf import PageHeader
@@ -40,6 +41,7 @@ def _part(instrument: str | None = "trompette-sib") -> PartResult:
         needs_review=False,
         transposition="P5",
         originals=(b"\xff\xd8 page 1", b"\xff\xd8 page 2"),
+        measure_boxes=(MeasureBox(4, 2, 0.123456, 0.25, 0.2, 0.0612345),),
     )
 
 

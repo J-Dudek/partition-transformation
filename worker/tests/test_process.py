@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import numpy as np
@@ -9,13 +9,14 @@ from pipeline.errors import MetadataError, PreprocessError, TransposeError, Vali
 from pipeline.layout import LayoutSettings, layout
 from pipeline.metadata import MetadataOverrides
 from pipeline.musicxml import measures_in, parse_score, text_expressions
-from pipeline.omr import CommandResult
+from pipeline.omr import CommandResult, SheetLayout, StaffBand, SystemLayout
 from pipeline.process import ProcessRequest, correct, engrave, process
 from pipeline.render_pdf import PageHeader, render_pdf
 from tests.builders import (
     SheetSpec,
     StaffSpec,
     build_mxl,
+    build_omr_project,
     build_part_set_xml,
     build_score_xml,
     decode_image,
@@ -27,14 +28,17 @@ from tests.pdf import read_pages
 
 
 class FakeAudiveris:
-    def __init__(self, musicxml: str) -> None:
+    def __init__(self, musicxml: str, layouts: Mapping[int, SheetLayout] | None = None) -> None:
         self.musicxml = musicxml
+        self.layouts = layouts
         self.calls = 0
 
     def __call__(self, args: Sequence[str], *, timeout_s: float) -> CommandResult:
         self.calls += 1
         output = Path(args[args.index("-output") + 1])
         (output / "input.xml").write_text(self.musicxml, encoding="utf-8")
+        if self.layouts is not None:
+            (output / "input.omr").write_bytes(build_omr_project(self.layouts))
         return CommandResult(0, "", "")
 
 
@@ -258,6 +262,34 @@ def test_un_conducteur_donne_une_partie_par_instrument_avec_sa_page_originale(
     assert [len(part.originals) for part in result.parts] == [1, 1]
     for part in result.parts:
         assert len(parse_score(part.musicxml).parts) == 1
+
+
+def test_les_mesures_de_chaque_instrument_sont_cadrees_sur_l_original(
+    tmp_path: Path, config: PipelineConfig
+) -> None:
+    recognized = build_score_xml(measures=4, part_names=("Trompette Sib 1", "Trombone"))
+    system = SystemLayout(
+        measures=((100.0, 300.0), (300.0, 500.0), (500.0, 700.0), (700.0, 900.0)),
+        staves=(StaffBand(1, 200.0, 280.0), StaffBand(2, 400.0, 480.0)),
+    )
+    audiveris = FakeAudiveris(recognized, {0: SheetLayout(1000, 1400, 20.0, (system,))})
+    request = ProcessRequest(data=_photo(StaffSpec()))
+
+    trumpet, trombone = process(request, workdir=tmp_path, runner=audiveris, config=config).parts
+
+    assert [box.measure for box in trumpet.measure_boxes] == [1, 2, 3, 4]
+    assert {box.page for box in trombone.measure_boxes} == {1}
+    assert trombone.measure_boxes[0].y > trumpet.measure_boxes[0].y
+
+
+def test_sans_projet_audiveris_aucune_mesure_n_est_cadree(
+    tmp_path: Path, config: PipelineConfig
+) -> None:
+    request = ProcessRequest(data=_photo(StaffSpec()))
+    result = process(
+        request, workdir=tmp_path, runner=FakeAudiveris(build_score_xml()), config=config
+    )
+    assert [part.measure_boxes for part in result.parts] == [()]
 
 
 HEADER = PageHeader("Marche", "Trompette Sib 2")

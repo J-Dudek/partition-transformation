@@ -1,7 +1,16 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, ElementRef, input, output, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  ElementRef,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { EngravingRequest, JobState, ORIENTATIONS } from '../core/api.models';
+import { EngravingRequest, Issue, JobState, MeasureBox, ORIENTATIONS } from '../core/api.models';
 import { JobFiles } from '../core/job-files';
 import {
   flaggedMeasures,
@@ -23,7 +32,8 @@ import { SharePdf } from './share-pdf';
  * contenu projeté prend place en tête des actions (publication pour un membre). Une partie
  * modifiable se regrave avec d'autres réglages de mise en page (`engrave`) ; celle d'un membre se
  * remplace par un MusicXML corrigé dans MuseScore (`correct`). Quand le traitement a
- * gardé l'original, gravure et original se comparent côte à côte en plein écran.
+ * gardé l'original, gravure et original se comparent côte à côte en plein écran, et la mesure
+ * qu'une anomalie signale s'y montre encadrée.
  */
 @Component({
   selector: 'app-job-view',
@@ -131,6 +141,17 @@ import { SharePdf } from './share-pdf';
                             >{{ issue.severity }}</span
                           >
                           <span>{{ issue.message }}</span>
+                          @if (boxFor(issue); as box) {
+                            <button
+                              type="button"
+                              class="j6n-btn j6n-btn--ghost j6n-btn--sm locate"
+                              aria-haspopup="dialog"
+                              (click)="locate(box)"
+                            >
+                              Voir sur l’original
+                              <span class="j6n-sr-only">(mesure {{ box.measure }})</span>
+                            </button>
+                          }
                         </li>
                       }
                     </ul>
@@ -234,7 +255,7 @@ import { SharePdf } from './share-pdf';
                     #compareDialog
                     class="j6n-modal compare-dialog"
                     aria-labelledby="compare-title"
-                    (close)="comparing.set(false)"
+                    (close)="closeCompare()"
                   >
                     <header class="j6n-modal__header compare-dialog__header">
                       <h2 id="compare-title" class="j6n-modal__title">
@@ -266,13 +287,31 @@ import { SharePdf } from './share-pdf';
                           />
                         </section>
                         <section class="compare-pane originals" aria-label="Original déposé">
+                          <p class="j6n-sr-only" aria-live="polite">
+                            @if (located(); as box) {
+                              Mesure {{ box.measure }} encadrée, page {{ box.page }}.
+                            }
+                          </p>
                           @for (page of pages(result.originalPages); track page) {
-                            <a [href]="files().originalUrl(page)" target="_blank">
+                            <a class="original" [href]="files().originalUrl(page)" target="_blank">
                               <img
                                 [src]="files().originalUrl(page)"
                                 [alt]="'Original, page ' + page"
-                                loading="lazy"
+                                [attr.loading]="located()?.page === page ? null : 'lazy'"
                               />
+                              @if (located(); as box) {
+                                @if (box.page === page) {
+                                  <span
+                                    #locatedMark
+                                    class="located"
+                                    aria-hidden="true"
+                                    [style.left.%]="box.x * 100"
+                                    [style.top.%]="box.y * 100"
+                                    [style.width.%]="box.width * 100"
+                                    [style.height.%]="box.height * 100"
+                                  ></span>
+                                }
+                              }
                             </a>
                           }
                         </section>
@@ -384,10 +423,17 @@ import { SharePdf } from './share-pdf';
     .issues .j6n-badge {
       justify-self: start;
     }
+    .issues .locate {
+      grid-column: 2;
+      justify-self: start;
+    }
     @media (max-width: 30rem) {
       .issues li {
         grid-template-columns: 1fr;
         gap: var(--j6n-space-1);
+      }
+      .issues .locate {
+        grid-column: 1;
       }
     }
     .download {
@@ -493,6 +539,18 @@ import { SharePdf } from './share-pdf';
       border-radius: var(--j6n-radius-md);
       background: #fff;
     }
+    .original {
+      position: relative;
+      display: block;
+    }
+    .located {
+      position: absolute;
+      border: 3px solid var(--j6n-danger);
+      border-radius: var(--j6n-radius-sm);
+      background: color-mix(in srgb, var(--j6n-danger) 12%, transparent);
+      box-shadow: 0 0 0 9999px color-mix(in srgb, var(--j6n-text) 18%, transparent);
+      pointer-events: none;
+    }
   `,
 })
 export class JobView {
@@ -518,6 +576,12 @@ export class JobView {
   /** Gravure et original côte à côte, en plein écran. */
   protected readonly comparing = signal(false);
   private readonly compareDialog = viewChild<ElementRef<HTMLDialogElement>>('compareDialog');
+  /** Mesure montrée encadrée sur l'original, en plein écran. */
+  protected readonly located = signal<MeasureBox | null>(null);
+  private readonly locatedMark = viewChild<ElementRef<HTMLElement>>('locatedMark');
+  private readonly boxes = computed(
+    () => new Map((this.job().result?.measures ?? []).map((box) => [box.measure, box])),
+  );
   protected readonly views = VIEWS;
   protected readonly orientations = ORIENTATIONS;
   protected readonly orientationLabel = orientationLabel;
@@ -533,9 +597,29 @@ export class JobView {
     return mm.toFixed(1).replace('.', ',');
   }
 
+  constructor() {
+    // la mesure encadrée vient sous les yeux dès que sa page est affichée
+    effect(() => this.locatedMark()?.nativeElement.scrollIntoView?.({ block: 'center' }));
+  }
+
   protected compare(): void {
     this.comparing.set(true);
     this.compareDialog()?.nativeElement.showModal();
+  }
+
+  protected boxFor(issue: Issue): MeasureBox | undefined {
+    return issue.measure === null ? undefined : this.boxes().get(issue.measure);
+  }
+
+  /** Plein écran avec la mesure signalée encadrée sur sa page de l'original. */
+  protected locate(box: MeasureBox): void {
+    this.located.set(box);
+    this.compare();
+  }
+
+  protected closeCompare(): void {
+    this.comparing.set(false);
+    this.located.set(null);
   }
 
   /** Numéros des pages, de 1 à `count`. */

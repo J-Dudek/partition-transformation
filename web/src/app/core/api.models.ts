@@ -126,8 +126,22 @@ export interface JobResult {
   skippedPages: number[];
   /** Pages de l'original d'où vient la partie, à comparer avec la gravure ; 0 si aucune. */
   originalPages: number;
+  /** Cadre de chaque mesure sur l'original, quand Audiveris les a placées sans ambiguïté. */
+  measures: MeasureBox[];
   /** Les notes viennent du MusicXML corrigé par le musicien, plus de la reconnaissance. */
   corrected: boolean;
+}
+
+/** Cadre d'une mesure sur l'original, en fractions de la largeur et de la hauteur de sa page. */
+export interface MeasureBox {
+  /** Numéro de la mesure, celui des anomalies. */
+  measure: number;
+  /** Page de l'original, à partir de 1. */
+  page: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
 /** Dernier travail demandé : traitement du dépôt, regravure, ou correction par un MusicXML. */

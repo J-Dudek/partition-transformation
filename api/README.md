@@ -54,7 +54,7 @@ par champ pour les saisies invalides.
 | POST    | `/api/jobs`                        |         | dépôt multipart (`file` + saisie facultative) |
 | GET     | `/api/jobs`, `/api/jobs/{id}`      |         | mes dépôts et leur état                      |
 | GET     | `/api/jobs/{id}/pdf`, `…/musicxml` |         | résultat avant publication (voir ci-dessous) |
-| GET     | `/api/jobs/{id}/original/{page}`   |         | page de l'original (JPEG, de 1 à `result.originalPages`), à comparer avec la gravure |
+| GET     | `/api/jobs/{id}/original/{page}`   |         | page de l'original (JPEG, de 1 à `result.originalPages`), à comparer avec la gravure ; `result.measures` y cadre chaque mesure (fractions de la page) |
 | DELETE  | `/api/jobs/{id}`                   |         | supprime un dépôt et ses fichiers (409 en traitement ou publié) |
 | POST    | `/api/jobs/{id}/engraving`         |         | regrave avec d'autres réglages (202, voir ci-dessous) |
 | POST    | `/api/jobs/{id}/musicxml`          |         | remplace la lecture par un MusicXML corrigé (multipart `file`, 202, voir ci-dessous) |

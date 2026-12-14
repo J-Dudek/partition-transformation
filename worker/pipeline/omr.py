@@ -1,15 +1,19 @@
 """Étape `omr` : reconnaissance musicale par Audiveris (images → MusicXML).
 
 Audiveris est lancé en ligne de commande par un exécuteur injectable, ce qui permet de le
-simuler dans les tests unitaires.
+simuler dans les tests unitaires. Son projet (`.omr`) donne en plus la place des mesures sur
+chaque image, pour les montrer sur l'original.
 """
 
+import io
 import re
 import subprocess
-from collections.abc import Sequence
-from dataclasses import dataclass
+import zipfile
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
+from xml.etree import ElementTree
 
 from PIL import Image
 
@@ -20,6 +24,7 @@ from pipeline.preprocess import PreprocessedPage
 
 _MUSICXML_SUFFIXES = {".mxl", ".xml", ".musicxml"}
 _MOVEMENT = re.compile(r"\.mvt(\d+)$")
+_SHEET_FILE = re.compile(r"sheet#(\d+)/sheet#\1\.xml")
 _LOG_TAIL = 4000
 
 
@@ -50,10 +55,40 @@ def run_command(args: Sequence[str], *, timeout_s: float) -> CommandResult:
 
 
 @dataclass(frozen=True)
+class StaffBand:
+    """Portée d'une partie d'un système : hauteur de sa première et de sa dernière ligne (px)."""
+
+    part: int
+    """Rang de la partie dans le système, à partir de 1."""
+    top: float
+    bottom: float
+
+
+@dataclass(frozen=True)
+class SystemLayout:
+    measures: tuple[tuple[float, float], ...]
+    """Bords gauche et droit de chaque mesure, dans l'ordre (px)."""
+    staves: tuple[StaffBand, ...]
+
+
+@dataclass(frozen=True)
+class SheetLayout:
+    """Place des mesures sur une image envoyée à Audiveris, en pixels de cette image."""
+
+    width: int
+    height: int
+    interline: float
+    systems: tuple[SystemLayout, ...]
+
+
+@dataclass(frozen=True)
 class OmrResult:
     movements: tuple[str, ...]
     """Documents MusicXML reconnus, dans l'ordre des mouvements."""
     log: str
+    layouts: Mapping[int, SheetLayout] = field(default_factory=dict[int, SheetLayout])
+    """Place des mesures de chaque image, par rang à partir de 0 ; une image écartée par
+    Audiveris, ou un projet illisible, n'en a pas."""
 
 
 def recognize(
@@ -104,7 +139,73 @@ def recognize(
             "Aucune musique n'a été reconnue : vérifiez la netteté et le cadrage des pages.",
             details=log,
         )
-    return OmrResult(movements=tuple(_read_musicxml(path) for path in files), log=log)
+    project = next(output.rglob("*.omr"), None)
+    return OmrResult(
+        movements=tuple(_read_musicxml(path) for path in files),
+        log=log,
+        layouts=read_layouts(project.read_bytes()) if project else {},
+    )
+
+
+def read_layouts(project: bytes) -> dict[int, SheetLayout]:
+    """Place des mesures de chaque image d'un projet Audiveris (`sheet#N` : image de rang N-1).
+    Une page illisible est ignorée : elle ne fera que manquer à l'original."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(project)) as archive:
+            sheets = {
+                int(match.group(1)) - 1: archive.read(name)
+                for name in archive.namelist()
+                if (match := _SHEET_FILE.fullmatch(name))
+            }
+    except zipfile.BadZipFile:
+        return {}
+    layouts: dict[int, SheetLayout] = {}
+    for index, data in sheets.items():
+        try:
+            layouts[index] = _sheet_layout(ElementTree.fromstring(data))
+        except (ElementTree.ParseError, ValueError):
+            continue
+    return layouts
+
+
+def _sheet_layout(sheet: ElementTree.Element) -> SheetLayout:
+    picture = sheet.find("picture")
+    return SheetLayout(
+        width=int(_number(picture, "width")),
+        height=int(_number(picture, "height")),
+        interline=_number(sheet.find("scale/interline"), "main"),
+        systems=tuple(_system_layout(system) for system in sheet.iterfind("page/system")),
+    )
+
+
+def _system_layout(system: ElementTree.Element) -> SystemLayout:
+    staves = tuple(
+        _staff_band(int(_number(part, "id")), staff)
+        for part in system.iterfind("part")
+        for staff in part.iterfind("staff")
+    )
+    if not staves:
+        raise ValueError("système sans portée")
+    return SystemLayout(
+        measures=tuple(
+            (_number(stack, "left"), _number(stack, "right")) for stack in system.iterfind("stack")
+        ),
+        staves=staves,
+    )
+
+
+def _staff_band(part: int, staff: ElementTree.Element) -> StaffBand:
+    heights = [_number(point, "y") for point in staff.iterfind("lines/line/point")]
+    if not heights:
+        raise ValueError("portée sans lignes")
+    return StaffBand(part, min(heights), max(heights))
+
+
+def _number(element: ElementTree.Element | None, name: str) -> float:
+    value = element.get(name) if element is not None else None
+    if value is None:
+        raise ValueError(f"attribut {name} absent")
+    return float(value)
 
 
 def _write_tiff(pages: Sequence[PreprocessedPage], path: Path) -> None:

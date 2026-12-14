@@ -167,6 +167,8 @@ def test_un_conducteur_donne_une_partie_par_instrument() -> None:
         assert len(root.findall("part")) == 1
         assert len(root.findall("part/measure")) == 4
         assert excerpt.sheets == (0,)  # la page du conducteur, pour chaque instrument
+    # rang de ses portées dans chaque système, pour la cadrer sur l'original
+    assert [part.copies[0].part for part in parts] == [1, 2]
 
 
 def test_des_portees_qui_se_relaient_restent_une_seule_partie() -> None:
@@ -183,10 +185,9 @@ def test_un_instrument_muet_sur_ces_pages_ne_donne_pas_de_partie() -> None:
     document = build_score_xml(
         measures=4, part_names=(*CONDUCTOR, "Tuba"), silent_measures={"Tuba": [1, 2, 3, 4]}
     )
-    assert [_instruments(part) for part in split([document])] == [
-        [["Trompette Sib 1"]],
-        [["Trombone"]],
-    ]
+    parts = split([document])
+    assert [_instruments(part) for part in parts] == [[["Trompette Sib 1"]], [["Trombone"]]]
+    assert [part.copies[0].part for part in parts] == [1, 2]
 
 
 def test_un_document_illisible_n_est_pas_decoupe() -> None:

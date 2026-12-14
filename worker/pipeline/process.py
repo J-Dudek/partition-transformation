@@ -13,6 +13,7 @@ from pipeline.errors import MetadataError, TransposeError, ValidationError
 from pipeline.ingest import ingest
 from pipeline.instruments import get_instrument
 from pipeline.layout import LayoutSettings, layout
+from pipeline.locate import MeasureBox, locate_measures
 from pipeline.metadata import (
     MetadataOverrides,
     ScoreMetadata,
@@ -65,6 +66,8 @@ class PartResult:
     originals: tuple[bytes, ...] = ()
     """Pages de l'original d'où vient la partie (JPEG), dans l'ordre ; aucune si les pages
     rendues par Audiveris n'ont pas pu être appariées aux images."""
+    measure_boxes: tuple[MeasureBox, ...] = ()
+    """Cadre de chaque mesure sur ces pages, quand Audiveris les a placées sans ambiguïté."""
 
     def engraving(self, orientation: Orientation) -> Engraving:
         return next(
@@ -115,10 +118,16 @@ def process(
     for part in detected:
         chosen, report = _combined(part, config)
         originals = tuple(scans[sheet] for sheet in chosen.sheets) if scans else ()
+        boxes = (
+            locate_measures(chosen, report.musicxml, recognized.layouts, config=config)
+            if originals
+            else ()
+        )
         parts.append(
             _finish(
                 report,
                 originals,
+                boxes,
                 request=request,
                 overrides=overrides,
                 document_title=source.title,
@@ -150,6 +159,7 @@ def _combined(part: DetectedPart, config: PipelineConfig) -> tuple[Excerpt, Vali
 def _finish(
     report: ValidationReport,
     originals: tuple[bytes, ...],
+    measure_boxes: tuple[MeasureBox, ...],
     *,
     request: ProcessRequest,
     overrides: MetadataOverrides,
@@ -193,6 +203,7 @@ def _finish(
         needs_review=report.needs_review,
         transposition=transposition,
         originals=originals,
+        measure_boxes=measure_boxes,
     )
 
 

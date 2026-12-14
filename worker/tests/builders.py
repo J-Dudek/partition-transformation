@@ -22,6 +22,7 @@ from PIL import Image
 from pipeline.config import DEFAULT_CONFIG, PipelineConfig
 from pipeline.layout import layout
 from pipeline.musicxml import write_tree
+from pipeline.omr import SheetLayout
 
 # --- Images de portées synthétiques -------------------------------------------------
 
@@ -393,3 +394,40 @@ def build_mxl(document: str, *, container: bool = True) -> bytes:
             )
         archive.writestr("partie.musicxml", document)
     return buffer.getvalue()
+
+
+def build_omr_project(layouts: Mapping[int, SheetLayout]) -> bytes:
+    """Projet Audiveris (`.omr`) réduit à ce que lit `omr.read_layouts` : pour chaque image (rang
+    à partir de 0), sa taille, son interligne, ses systèmes, leurs mesures et leurs portées de
+    cinq lignes."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("book.xml", "<book/>")
+        for index, sheet in layouts.items():
+            number = index + 1
+            archive.writestr(f"sheet#{number}/sheet#{number}.xml", _omr_sheet(sheet))
+    return buffer.getvalue()
+
+
+def _omr_sheet(sheet: SheetLayout) -> str:
+    root = ElementTree.Element("sheet")
+    ElementTree.SubElement(root, "picture", width=str(sheet.width), height=str(sheet.height))
+    scale = ElementTree.SubElement(root, "scale")
+    interline = str(sheet.interline)
+    ElementTree.SubElement(scale, "interline", min=interline, main=interline, max=interline)
+    page = ElementTree.SubElement(root, "page", id="1")
+    for number, system in enumerate(sheet.systems, start=1):
+        element = ElementTree.SubElement(page, "system", id=str(number))
+        for stack, (left, right) in enumerate(system.measures, start=1):
+            ElementTree.SubElement(
+                element, "stack", id=str(stack), left=str(left), right=str(right)
+            )
+        for staff in system.staves:
+            part = ElementTree.SubElement(element, "part", id=str(staff.part))
+            lines = ElementTree.SubElement(ElementTree.SubElement(part, "staff"), "lines")
+            for rank in range(5):
+                y = str(staff.top + rank * (staff.bottom - staff.top) / 4)
+                line = ElementTree.SubElement(lines, "line")
+                ElementTree.SubElement(line, "point", x="0", y=y)
+                ElementTree.SubElement(line, "point", x=str(sheet.width), y=y)
+    return ElementTree.tostring(root, encoding="unicode")

@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { engravingRules, filePart, job, result } from '../../testing/fixtures';
-import { AUTOMATIC_LAYOUT, JobFilePart } from '../core/api.models';
+import { AUTOMATIC_LAYOUT, Issue, JobFilePart } from '../core/api.models';
 import { EngravingRulesService } from '../core/engraving-rules.service';
 import { JobsService } from '../core/jobs.service';
 import { POLL_INTERVAL } from '../core/poller';
@@ -208,6 +208,57 @@ describe('JobPage', () => {
     expect(originals()).toEqual([]);
     // la page garde la vue choisie en plein écran
     expect(element.querySelector<HTMLInputElement>('input#view-landscape')!.checked).toBe(true);
+  });
+
+  it('montre sur l’original la mesure qu’une anomalie signale', async () => {
+    emulateDialogs();
+    const flagged: Issue = {
+      severity: 'avertissement',
+      code: 'duree-mesure',
+      message: 'Mesure 4 : 3 temps au lieu de 4.',
+      measure: 4,
+      part: null,
+    };
+    const unplaced: Issue = { ...flagged, message: 'Mesure 9 : note hors tessiture.', measure: 9 };
+    service.get.mockResolvedValue(
+      job({
+        status: 'SUCCEEDED',
+        result: result({
+          originalPages: 2,
+          issues: [flagged, unplaced],
+          measures: [{ measure: 4, page: 2, x: 0.1, y: 0.25, width: 0.3, height: 0.05 }],
+        }),
+      }),
+    );
+    const { fixture, element } = await open();
+    const dialog = element.querySelector('dialog')!;
+    const located = () => dialog.querySelector<HTMLElement>('.located');
+    const locate = [...element.querySelectorAll<HTMLButtonElement>('.issues button')];
+    expect(locate.map((candidate) => candidate.textContent?.trim())).toEqual([
+      'Voir sur l’original (mesure 4)',
+    ]);
+
+    locate[0].click();
+    await fixture.whenStable();
+
+    expect(dialog.open).toBe(true);
+    const frame = located()!;
+    expect(frame.closest('a')!.getAttribute('href')).toBe('/api/jobs/job-1/original/2');
+    expect([frame.style.left, frame.style.top, frame.style.width, frame.style.height]).toEqual([
+      '10%',
+      '25%',
+      '30%',
+      '5%',
+    ]);
+    expect(dialog.querySelector('.originals [aria-live]')!.textContent).toContain(
+      'Mesure 4 encadrée, page 2',
+    );
+
+    button(dialog, 'Quitter').click();
+    await fixture.whenStable();
+    button(element, 'Comparer avec l’original').click();
+    await fixture.whenStable();
+    expect(located()).toBeNull();
   });
 
   it('ne propose pas l’original quand le traitement ne l’a pas gardé', async () => {

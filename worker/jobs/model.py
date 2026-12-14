@@ -129,6 +129,17 @@ def describe_result(part: PartResult, *, skipped_pages: Sequence[int]) -> JsonOb
         "transposition": part.transposition,
         "skipped_pages": list(skipped_pages),
         "original_pages": len(part.originals),
+        "measures": [
+            {
+                "measure": box.measure,
+                "page": box.page,
+                "x": round(box.x, 4),
+                "y": round(box.y, 4),
+                "width": round(box.width, 4),
+                "height": round(box.height, 4),
+            }
+            for box in part.measure_boxes
+        ],
         "corrected": False,
     }
 

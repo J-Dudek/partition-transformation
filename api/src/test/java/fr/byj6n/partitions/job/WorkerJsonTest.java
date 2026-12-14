@@ -36,6 +36,7 @@ class WorkerJsonTest {
         assertThat(result.transposition()).isEqualTo("P5");
         assertThat(result.skippedPages()).containsExactly(0);
         assertThat(result.originalPages()).isEqualTo(2);
+        assertThat(result.measures()).containsExactly(new JobResult.MeasureBox(4, 2, 0.1235, 0.25, 0.2, 0.0612));
         assertThat(result.corrected()).isFalse();
     }
 
@@ -52,6 +53,7 @@ class WorkerJsonTest {
         JobResult result = worker.read(json, JobResult.class);
 
         assertThat(result.originalPages()).isZero();
+        assertThat(result.measures()).isEmpty();
         assertThat(result.corrected()).isFalse();
     }
 

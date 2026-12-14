@@ -93,6 +93,9 @@ class PipelineConfig:
     # Original montré à côté de la gravure (page de relecture)
     original_preview_width_px: int = 1400
     original_jpeg_quality: int = 80
+    located_measure_margin_interlines: float = 2.0
+    """Marge au-dessus et au-dessous des portées d'une mesure cadrée sur l'original, en
+    interlignes : de quoi garder les notes sur lignes supplémentaires."""
 
     # Découpage d'un fichier en parties (étape `split`)
     heading_size_ratio: float = 0.8

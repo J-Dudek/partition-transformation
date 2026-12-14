@@ -43,5 +43,15 @@
     0
   ],
   "original_pages": 2,
+  "measures": [
+    {
+      "measure": 4,
+      "page": 2,
+      "x": 0.1235,
+      "y": 0.25,
+      "width": 0.2,
+      "height": 0.0612
+    }
+  ],
   "corrected": false
 }

@@ -23,7 +23,9 @@ instruments par système) donne de même une partie par instrument. Depuis l'une
 les publier toutes d'un coup, télécharger leurs PDF en une archive ZIP ou supprimer le fichier
 entier.
 La page de relecture compare en plein écran la gravure et l'original (redressé, découpé à la
-partie), côte à côte ; Échap ou « Quitter » ramène à la page.
+partie), côte à côte ; Échap ou « Quitter » ramène à la page. « Voir sur l'original », à côté d'une
+anomalie, y ouvre la page où se trouve la mesure signalée, encadrée (place des mesures lue dans le
+projet Audiveris ; rien n'est encadré quand elle n'est pas certaine).
 L'aperçu des notes reconnues s'écoute (Web Audio, au tempo écrit ou plus lent) : la mesure jouée
 est surlignée, et un appui sur une mesure fait écouter à partir d'elle. Une fausse note ou un
 rythme faux s'entend plus vite qu'il ne se voit.

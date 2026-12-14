@@ -47,6 +47,12 @@ de la partie, sans reconnaissance ni transposition (la partie est déjà écrite
 instrument). `partie.musicxml`, les PDF, `issues`, `needs_review` et `engravings` sont remplacés,
 et `corrected` passe à vrai. Même priorité et même repli en cas d'échec qu'une regravure.
 
+Le résultat donne aussi, sous `measures`, le cadre de chaque mesure sur les pages originales
+(fractions de la page) : `omr.read_layouts` lit dans le projet Audiveris (`.omr`) les bords des
+mesures et les lignes de portée de chaque image, et `locate.locate_measures` les apparie aux
+mesures de la partie, dans l'ordre de lecture, en ne gardant que les portées de l'instrument d'un
+conducteur. Faute d'autant de mesures de part et d'autre, la liste est vide.
+
 La mise en page (`pipeline/layout.py`) a un double dans l'interface, pour l'aperçu :
 `web/src/app/core/engraving.ts` reprend la préparation de la partie (`engraving_source`), et les
 options de Verovio lui parviennent par `contracts/engraving.json`. Toute modification de l'un

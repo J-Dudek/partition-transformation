@@ -1,4 +1,5 @@
 import dataclasses
+import io
 import zipfile
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -9,9 +10,18 @@ from PIL import Image
 
 from pipeline.config import PipelineConfig
 from pipeline.errors import OmrError
-from pipeline.omr import CommandResult, CommandTimeoutError, recognize, run_command
+from pipeline.omr import (
+    CommandResult,
+    CommandTimeoutError,
+    SheetLayout,
+    StaffBand,
+    SystemLayout,
+    read_layouts,
+    recognize,
+    run_command,
+)
 from pipeline.preprocess import PreprocessedPage, StaffScale
-from tests.builders import build_score_xml
+from tests.builders import build_omr_project, build_score_xml
 
 Writer = Callable[[Path], None]
 
@@ -168,3 +178,66 @@ def test_l_execution_reelle_capture_les_sorties() -> None:
 def test_l_execution_reelle_signale_le_depassement_de_delai() -> None:
     with pytest.raises(CommandTimeoutError):
         run_command(["sleep", "5"], timeout_s=0.1)
+
+
+CONDUCTOR_PAGE = SheetLayout(
+    width=1480,
+    height=2100,
+    interline=22.0,
+    systems=(
+        SystemLayout(
+            measures=((62.0, 504.0), (504.0, 809.0)),
+            staves=(StaffBand(1, 207.0, 297.0), StaffBand(2, 489.0, 579.0)),
+        ),
+        SystemLayout(measures=((62.0, 1419.0),), staves=(StaffBand(1, 815.5, 905.5),)),
+    ),
+)
+SECOND_PAGE = SheetLayout(
+    1000, 1400, 18.5, (SystemLayout(((40.0, 960.0),), (StaffBand(1, 100.0, 174.0),)),)
+)
+
+
+def test_le_projet_audiveris_donne_la_place_des_mesures_de_chaque_image(
+    tmp_path: Path, config: PipelineConfig
+) -> None:
+    layouts = {0: CONDUCTOR_PAGE, 1: SECOND_PAGE}
+
+    def write(out: Path) -> None:
+        (out / "input.xml").write_text(build_score_xml(measures=4), encoding="utf-8")
+        (out / "input.omr").write_bytes(build_omr_project(layouts))
+
+    result = recognize(_pages(), workdir=tmp_path, runner=FakeAudiveris(write), config=config)
+
+    assert result.layouts == layouts
+
+
+def test_sans_projet_audiveris_la_place_des_mesures_est_inconnue(
+    tmp_path: Path, config: PipelineConfig
+) -> None:
+    def write(out: Path) -> None:
+        (out / "input.xml").write_text(build_score_xml(measures=1), encoding="utf-8")
+
+    result = recognize(_pages(), workdir=tmp_path, runner=FakeAudiveris(write), config=config)
+
+    assert result.layouts == {}
+
+
+def test_une_image_ecartee_par_audiveris_n_a_pas_de_mesures_placees() -> None:
+    assert read_layouts(build_omr_project({1: SECOND_PAGE})) == {1: SECOND_PAGE}
+
+
+def test_un_projet_illisible_ne_place_aucune_mesure() -> None:
+    assert read_layouts(b"pas un projet") == {}
+    project = io.BytesIO()
+    with zipfile.ZipFile(project, "w") as archive:
+        archive.writestr("sheet#1/sheet#1.xml", "<sheet><page/></sheet>")  # sans taille d'image
+        archive.writestr("sheet#2/sheet#2.xml", "<sheet")
+        size = '<picture width="10" height="10"/><scale><interline main="2"/></scale>'
+        archive.writestr(  # système sans portée
+            "sheet#3/sheet#3.xml", f"<sheet>{size}<page><system/></page></sheet>"
+        )
+        archive.writestr(  # portée sans lignes
+            "sheet#4/sheet#4.xml",
+            f'<sheet>{size}<page><system><part id="1"><staff/></part></system></page></sheet>',
+        )
+    assert read_layouts(project.getvalue()) == {}
