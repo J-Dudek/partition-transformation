@@ -7,6 +7,7 @@ import { JobsService } from '../core/jobs.service';
 import { POLL_INTERVAL } from '../core/poller';
 import { PDF_INLINE } from '../shared/pdf-inline';
 import { SCORE_ENGINE } from '../shared/verovio';
+import { emulateDialogs } from '../../testing/dialog';
 import { JobPage } from './job.page';
 
 describe('JobPage', () => {
@@ -154,35 +155,50 @@ describe('JobPage', () => {
     expect(element.textContent).toContain('2 pages A5 horizontal');
   });
 
-  it('montre l’original à côté de la gravure', async () => {
+  it('compare la gravure à l’original en plein écran, jusqu’à ce qu’on le quitte', async () => {
+    emulateDialogs();
     service.get.mockResolvedValue(
       job({ status: 'SUCCEEDED', result: result({ originalPages: 2 }) }),
     );
     const { fixture, element } = await open();
-    const toggle = [...element.querySelectorAll<HTMLLabelElement>('label.j6n-toggle')].find(
-      (label) => label.textContent?.includes('Original à côté'),
-    )!;
+    const dialog = element.querySelector('dialog')!;
+    const click = async (target: HTMLElement) => {
+      target.click();
+      await fixture.whenStable();
+    };
+    const button = (root: HTMLElement, text: string) =>
+      [...root.querySelectorAll('button')].find((b) => b.textContent?.includes(text))!;
     const originals = () =>
-      [...element.querySelectorAll<HTMLImageElement>('.originals img')].map((page) => [
+      [...dialog.querySelectorAll<HTMLImageElement>('.originals img')].map((page) => [
         page.getAttribute('src'),
         page.alt,
       ]);
+    expect(dialog.open).toBe(false);
     expect(originals()).toEqual([]);
 
-    toggle.querySelector('input')!.click();
-    await fixture.whenStable();
+    await click(button(element, 'Comparer avec l’original'));
+    expect(dialog.open).toBe(true);
     expect(originals()).toEqual([
       ['/api/jobs/job-1/original/1', 'Original, page 1'],
       ['/api/jobs/job-1/original/2', 'Original, page 2'],
     ]);
-    // la gravure reste affichée
-    expect(element.textContent).toContain('Ouvrir le PDF');
+    // en face, la gravure dans la vue choisie, qui se change sans quitter le plein écran
+    expect(dialog.textContent).toContain('1 page A5 vertical');
+    await click(dialog.querySelector<HTMLInputElement>('input[value=landscape]')!);
+    expect(dialog.textContent).toContain('2 pages A5 horizontal');
+
+    await click(button(dialog, 'Quitter'));
+    expect(dialog.open).toBe(false);
+    expect(originals()).toEqual([]);
+    // la page garde la vue choisie en plein écran
+    expect(element.querySelector<HTMLInputElement>('input#view-landscape')!.checked).toBe(true);
   });
 
   it('ne propose pas l’original quand le traitement ne l’a pas gardé', async () => {
     service.get.mockResolvedValue(job({ status: 'SUCCEEDED', result: result() }));
     const { element } = await open();
-    expect(element.textContent).not.toContain('Original à côté');
+    expect(element.textContent).not.toContain('Comparer avec l’original');
+    expect(element.querySelector('dialog')).toBeNull();
   });
 
   it('supprime le dépôt après confirmation et revient à la liste', async () => {
