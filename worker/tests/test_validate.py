@@ -1,11 +1,12 @@
 import dataclasses
+from xml.etree import ElementTree
 
 import pytest
 from music21 import note
 
 from pipeline.config import PipelineConfig
 from pipeline.errors import ValidationError
-from pipeline.musicxml import measures_in, notes_in, parse_score
+from pipeline.musicxml import measures_in, notes_in, parse_score, text_expressions
 from pipeline.validate import Issue, Severity, validate
 from tests.builders import build_score_xml, with_octave_shifts
 
@@ -129,6 +130,46 @@ def test_une_indication_d_octave_relancee_sans_fin_est_ignoree(config: PipelineC
     report = validate([xml], config=config)
     assert report.musicxml.count("<octave-shift") == 2
     assert [(issue.code, issue.measure) for issue in report.issues] == [("octave-incomplete", 2)]
+
+
+def _texts(musicxml: str) -> list[str]:
+    return [str(text.content) for text in text_expressions(parse_score(musicxml))]
+
+
+def test_les_textes_sans_lettre_lus_au_dessus_de_la_portee_sont_retires(
+    config: PipelineConfig,
+) -> None:
+    # numéros de mesure et débris de tirets lus par l'OCR : « 10 », « 322 33 », « ____> »
+    words = {2: "10", 3: "rit.", 4: "322 33", 5: "____>", 6: "Solo", 7: "« 31"}
+    report = validate([build_score_xml(measures=8, words=words)], config=config)
+    assert _texts(report.musicxml) == ["rit.", "Solo"]
+    assert report.issues == ()
+
+
+def test_les_reperes_de_repetition_sont_gardes(config: PipelineConfig) -> None:
+    xml = build_score_xml(measures=8, rehearsal_marks={2: "14", 6: "A"})
+    report = validate([xml], config=config)
+    root = ElementTree.fromstring(report.musicxml)
+    assert [mark.text for mark in root.iter("rehearsal")] == ["14", "A"]
+
+
+def test_des_paroles_isolees_dans_une_partie_instrumentale_sont_retirees(
+    config: PipelineConfig,
+) -> None:
+    # nuance « ff » lue comme la parole « ﬂ. » sous la mesure
+    report = validate([build_score_xml(measures=8, lyrics={3: "ﬂ."})], config=config)
+    assert "<lyric" not in report.musicxml
+    assert [(issue.code, issue.measure) for issue in report.issues] == [("paroles-isolees", 3)]
+    assert report.issues[0].severity is Severity.WARNING
+    assert "« ﬂ. »" in report.issues[0].message
+
+
+def test_les_paroles_d_une_partie_chantee_sont_gardees(config: PipelineConfig) -> None:
+    syllables = {number: f"la{number}" for number in range(1, 9)}
+    xml = build_score_xml(measures=8, pattern=(("C5", 4.0),), lyrics=syllables)
+    report = validate([xml], config=config)
+    assert report.musicxml.count("<lyric") == 8
+    assert report.issues == ()
 
 
 def test_les_mouvements_sont_fusionnes_bout_a_bout(config: PipelineConfig) -> None:

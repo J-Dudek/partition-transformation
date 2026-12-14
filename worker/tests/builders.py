@@ -141,6 +141,8 @@ def build_score_xml(
     bass_clef: bool = False,
     silent_measures: Mapping[str, Iterable[int]] | None = None,
     words: Mapping[int, str] | None = None,
+    rehearsal_marks: Mapping[int, str] | None = None,
+    lyrics: Mapping[int, str] | None = None,
 ) -> str:
     """Partition à une ou plusieurs parties dont chaque mesure est remplie avec `pattern`.
 
@@ -149,8 +151,9 @@ def build_score_xml(
     erreurs de reconnaissance.
 
     `silent_measures` donne, par nom de partie, les mesures remplacées par une pause entière
-    (une partie que la reconnaissance a coupée en deux) ; `words` place un texte au-dessus de
-    la portée, par numéro de mesure, dans la première partie.
+    (une partie que la reconnaissance a coupée en deux). Dans la première partie, par numéro de
+    mesure : `words` place un texte au-dessus de la portée, `rehearsal_marks` un repère de
+    répétition et `lyrics` une parole sous la première note.
     """
     broken = set(broken_measures)
     overfull = set(overfull_measures)
@@ -163,6 +166,8 @@ def build_score_xml(
         score.metadata.composer = composer
     silent = {name: set(numbers) for name, numbers in (silent_measures or {}).items()}
     texts = dict(words or {})
+    marks = dict(rehearsal_marks or {})
+    sung = dict(lyrics or {})
     for position, part_name in enumerate(part_names):
         part = stream.Part()
         part.partName = part_name
@@ -174,8 +179,6 @@ def build_score_xml(
                 measure.append(key.KeySignature(key_sharps))
                 if time_signature is not None:
                     measure.append(meter.TimeSignature(time_signature))
-            if position == 0 and number in texts:
-                measure.insert(0, expressions.TextExpression(texts[number]))
             notes = _measure_notes(
                 pattern,
                 bar_length,
@@ -183,6 +186,14 @@ def build_score_xml(
                 broken=number in broken,
                 overfull=number in overfull,
             )
+            if position == 0:
+                _annotate(
+                    measure,
+                    notes,
+                    words=texts.get(number),
+                    rehearsal_mark=marks.get(number),
+                    lyric=sung.get(number),
+                )
             for item in notes:
                 measure.append(item)
             part.append(measure)
@@ -196,6 +207,23 @@ def build_score_xml(
     if composer is None:
         xml = xml.replace(f'<creator type="composer">{defaults.author}</creator>', "", 1)
     return xml
+
+
+def _annotate(
+    measure: stream.Measure,
+    notes: Sequence[note.GeneralNote],
+    *,
+    words: str | None,
+    rehearsal_mark: str | None,
+    lyric: str | None,
+) -> None:
+    """Texte au-dessus de la portée, repère de répétition et parole sous la première note."""
+    if words is not None:
+        measure.insert(0, expressions.TextExpression(words))
+    if rehearsal_mark is not None:
+        measure.insert(0, expressions.RehearsalMark(rehearsal_mark))
+    if lyric is not None:  # syllabe entière, écrite comme le fait Audiveris
+        notes[0].lyrics = [note.Lyric(lyric, syllabic="single", applyRaw=True)]
 
 
 def with_octave_shifts(xml: str, shifts: Mapping[int, str]) -> str:

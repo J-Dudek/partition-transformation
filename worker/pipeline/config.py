@@ -99,6 +99,9 @@ class PipelineConfig:
 
     # Contrôle
     max_invalid_measure_ratio: float = 0.25
+    min_lyrics_ratio: float = 0.2
+    """Part minimale des notes d'une partie qui portent une parole pour qu'elle soit chantée : en
+    dessous, ses paroles sont des textes mal lus (une nuance sous la portée…) et sont retirées."""
 
     def __post_init__(self) -> None:
         checks = {
@@ -119,6 +122,7 @@ class PipelineConfig:
             "écart entre parties supérieur à l'écart ordinaire": self.section_gap_ratio > 1,
             "taille relative des titres entre 0 et 1": 0 < self.heading_size_ratio <= 1,
             "ressemblance des titres entre 0 et 1": 0 < self.heading_similarity <= 1,
+            "part de notes chantées entre 0 et 1": 0 <= self.min_lyrics_ratio <= 1,
             "en-tête de hauteur positive": self.header_height_mm >= 0,
             "précision de mise en page positive": self.layout_precision_mm > 0,
             "hauteurs de portée manuelles positives et ordonnées": (
