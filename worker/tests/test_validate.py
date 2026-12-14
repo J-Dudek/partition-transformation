@@ -7,7 +7,7 @@ from pipeline.config import PipelineConfig
 from pipeline.errors import ValidationError
 from pipeline.musicxml import measures_in, notes_in, parse_score
 from pipeline.validate import Issue, Severity, validate
-from tests.builders import build_score_xml
+from tests.builders import build_score_xml, with_octave_shifts
 
 
 def _codes(issues: tuple[Issue, ...]) -> list[str]:
@@ -82,6 +82,53 @@ def test_une_note_hors_tessiture_est_signalee(config: PipelineConfig) -> None:
         ("note-improbable", 1),
         ("note-improbable", 2),
     ]
+
+
+def _pitches(musicxml: str) -> list[str]:
+    return [n.nameWithOctave for n in notes_in(parse_score(musicxml)) if isinstance(n, note.Note)]
+
+
+def test_une_indication_d_octave_jamais_refermee_est_ignoree(config: PipelineConfig) -> None:
+    # Audiveris lit le numéro de mesure « 8 » imprimé au-dessus de la portée comme un « 8va »
+    # qu'il ne referme jamais : toute la suite serait gravée une octave trop bas.
+    original = build_score_xml(measures=8)
+    report = validate([with_octave_shifts(original, {5: "down"})], config=config)
+
+    assert "octave-shift" not in report.musicxml
+    assert _pitches(report.musicxml) == _pitches(original)  # hauteurs imprimées, inchangées
+    [issue] = report.issues
+    assert (issue.severity, issue.code, issue.measure, issue.part) == (
+        Severity.WARNING,
+        "octave-incomplete",
+        5,
+        "Trompette Sib 1",
+    )
+    assert "Mesure 5" in issue.message
+    assert not report.needs_review
+
+
+def test_une_fin_d_octave_sans_debut_est_ignoree(config: PipelineConfig) -> None:
+    xml = with_octave_shifts(build_score_xml(measures=8), {3: "continue", 4: "stop"})
+    report = validate([xml], config=config)
+    assert "octave-shift" not in report.musicxml
+    assert [(issue.code, issue.measure) for issue in report.issues] == [
+        ("octave-incomplete", 3),
+        ("octave-incomplete", 4),
+    ]
+
+
+def test_une_indication_d_octave_refermee_est_gardee(config: PipelineConfig) -> None:
+    xml = with_octave_shifts(build_score_xml(measures=8), {3: "down", 4: "continue", 5: "stop"})
+    report = validate([xml], config=config)
+    assert report.musicxml == xml
+    assert report.issues == ()
+
+
+def test_une_indication_d_octave_relancee_sans_fin_est_ignoree(config: PipelineConfig) -> None:
+    xml = with_octave_shifts(build_score_xml(measures=8), {2: "up", 6: "down", 7: "stop"})
+    report = validate([xml], config=config)
+    assert report.musicxml.count("<octave-shift") == 2
+    assert [(issue.code, issue.measure) for issue in report.issues] == [("octave-incomplete", 2)]
 
 
 def test_les_mouvements_sont_fusionnes_bout_a_bout(config: PipelineConfig) -> None:

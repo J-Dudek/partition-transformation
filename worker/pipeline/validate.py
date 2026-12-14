@@ -1,7 +1,9 @@
 """Étape `validate` : contrôle la musique reconnue et fusionne les mouvements.
 
 Les anomalies sont rapportées sans être corrigées : un musicien relit la partie si
-`needs_review` est vrai. Seul un résultat inexploitable lève `ValidationError`.
+`needs_review` est vrai. Seules les erreurs de lecture sans ambiguïté sont réparées, avec un
+avertissement (indication d'octave sans début ou sans fin). Seul un résultat inexploitable
+lève `ValidationError`.
 """
 
 import copy
@@ -9,6 +11,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from fractions import Fraction
+from xml.etree import ElementTree
 
 from music21 import clef, meter, stream
 
@@ -24,10 +27,12 @@ from pipeline.musicxml import (
     midi_numbers,
     notes_in,
     parse_score,
+    write_tree,
 )
 
 _LOWEST_MIDI = 21  # la0, plus grave note du piano
 _HIGHEST_MIDI = 108  # do8, plus aiguë note du piano
+_OCTAVE_SHIFT_STARTS = frozenset({"up", "down"})
 
 
 class Severity(StrEnum):
@@ -61,11 +66,16 @@ class ValidationReport:
 def validate(
     movements: Sequence[str], *, config: PipelineConfig = DEFAULT_CONFIG
 ) -> ValidationReport:
-    scores = [_parse(document) for document in movements]
+    issues: list[Issue] = []
+    repaired: list[str] = []
+    for movement in movements:
+        document, dropped = _drop_incomplete_octave_shifts(movement)
+        repaired.append(document)
+        issues.extend(dropped)
+    scores = [_parse(document) for document in repaired]
     if not scores or not any(notes_in(score) for score in scores):
         raise ValidationError("Aucune note n'a été reconnue dans la partition.")
 
-    issues: list[Issue] = []
     score = scores[0]
     rewritten = len(scores) > 1
     if rewritten:
@@ -97,12 +107,81 @@ def validate(
         )
 
     return ValidationReport(
-        musicxml=export_score(score) if rewritten else movements[0],
+        musicxml=export_score(score) if rewritten else repaired[0],
         issues=tuple(sorted(issues, key=_issue_order)),
         part_count=len(parts),
         measure_count=len(measures_in(parts[0])) if parts else 0,
         note_count=len(notes_in(score)),
     )
+
+
+def _drop_incomplete_octave_shifts(document: str) -> tuple[str, list[Issue]]:
+    """Retire les indications d'octave sans fin ou sans début, une à une signalée.
+
+    Audiveris lit parfois le numéro de mesure « 8 » imprimé au-dessus de la portée comme un
+    « 8va » qu'il ne referme jamais : toute la suite serait gravée une octave trop bas. Les
+    hauteurs qu'il écrit restent celles imprimées : l'indication est seulement ignorée.
+    """
+    try:
+        root = ElementTree.fromstring(document)
+    except ElementTree.ParseError:
+        return document, []  # refusé ensuite par `_parse`
+    names = {part.get("id"): part.findtext("part-name") for part in root.iter("score-part")}
+    incomplete: list[_OctaveShift] = []
+    for part in root.iter("part"):
+        name = names.get(part.get("id")) or None
+        pending: dict[str, list[_OctaveShift]] = {}  # indications ouvertes, par numéro
+        for measure in part.iter("measure"):
+            for direction in measure.findall("direction"):
+                for direction_type in direction.findall("direction-type"):
+                    shift = direction_type.find("octave-shift")
+                    if shift is None:
+                        continue
+                    found = _OctaveShift(name, measure, direction, direction_type)
+                    number, kind = shift.get("number", "1"), shift.get("type")
+                    if kind in _OCTAVE_SHIFT_STARTS:
+                        incomplete.extend(pending.pop(number, []))
+                        pending[number] = [found]
+                    elif number not in pending:
+                        incomplete.append(found)
+                    elif kind == "stop":
+                        del pending[number]
+                    else:
+                        pending[number].append(found)
+        incomplete.extend(shift for shifts in pending.values() for shift in shifts)
+    if not incomplete:
+        return document, []
+    for shift in incomplete:
+        shift.remove()
+    return write_tree(root), [shift.issue() for shift in incomplete]
+
+
+@dataclass(frozen=True)
+class _OctaveShift:
+    """Indication d'octave lue par Audiveris, et l'élément qui la porte."""
+
+    part: str | None
+    measure: ElementTree.Element
+    direction: ElementTree.Element
+    direction_type: ElementTree.Element
+
+    def remove(self) -> None:
+        self.direction.remove(self.direction_type)
+        if self.direction.find("direction-type") is None:
+            self.measure.remove(self.direction)
+
+    def issue(self) -> Issue:
+        number = self.measure.get("number", "")
+        measure = int(number) if number.isdigit() else None
+        where = f"Mesure {number} : " if measure is not None else ""
+        return Issue(
+            Severity.WARNING,
+            "octave-incomplete",
+            f"{where}indication d'octave (8va, 8vb) incomplète, ignorée : c'est souvent un "
+            "numéro de mesure mal lu.",
+            measure,
+            self.part,
+        )
 
 
 def _parse(document: str) -> stream.Score:

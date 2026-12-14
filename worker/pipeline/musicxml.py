@@ -6,6 +6,7 @@
 
 import copy
 from typing import Any
+from xml.etree import ElementTree
 from xml.etree.ElementTree import ParseError
 
 from music21 import base, converter, defaults, expressions, interval, note, stream
@@ -27,6 +28,13 @@ def parse_score(document: str) -> stream.Score:
     if not isinstance(parsed, stream.Score):
         raise MusicXmlReadError("le document ne contient pas de partition")
     return parsed
+
+
+def write_tree(root: ElementTree.Element) -> str:
+    """Document MusicXML d'un arbre retouché sans music21 (sa déclaration DOCTYPE en moins)."""
+    return '<?xml version="1.0" encoding="UTF-8"?>\n' + ElementTree.tostring(
+        root, encoding="unicode"
+    )
 
 
 def export_score(score: stream.Score) -> str:

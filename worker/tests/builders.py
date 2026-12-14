@@ -6,6 +6,7 @@ import io
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import cast
+from xml.etree import ElementTree
 
 import cairosvg
 import cv2
@@ -19,6 +20,7 @@ from PIL import Image
 
 from pipeline.config import DEFAULT_CONFIG, PipelineConfig
 from pipeline.layout import layout
+from pipeline.musicxml import write_tree
 
 # --- Images de portées synthétiques -------------------------------------------------
 
@@ -194,6 +196,26 @@ def build_score_xml(
     if composer is None:
         xml = xml.replace(f'<creator type="composer">{defaults.author}</creator>', "", 1)
     return xml
+
+
+def with_octave_shifts(xml: str, shifts: Mapping[int, str]) -> str:
+    """Ajoute à la première partie, en tête des mesures données, une indication d'octave telle
+    qu'Audiveris l'écrit : `type` « down » (8va), « up » (8vb), « continue » ou « stop »."""
+    root = ElementTree.fromstring(xml)
+    part = root.find("part")
+    assert part is not None
+    for measure in part.findall("measure"):
+        kind = shifts.get(int(measure.get("number", "0")))
+        if kind is None:
+            continue
+        direction = ElementTree.Element("direction", placement="above")
+        direction_type = ElementTree.SubElement(direction, "direction-type")
+        ElementTree.SubElement(direction_type, "octave-shift", type=kind, number="1", size="8")
+        first_note = next(
+            (index for index, child in enumerate(measure) if child.tag == "note"), len(measure)
+        )
+        measure.insert(first_note, direction)
+    return write_tree(root)
 
 
 @dataclass(frozen=True)

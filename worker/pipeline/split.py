@@ -20,6 +20,7 @@ from xml.etree import ElementTree
 from pipeline.config import DEFAULT_CONFIG, PipelineConfig
 from pipeline.credits import Credit, credit_page, names_instrument, printed_part_name, read_credits
 from pipeline.instruments import find_instrument, normalize, parse_pupitre
+from pipeline.musicxml import write_tree
 
 # Éléments de <attributes> dans l'ordre du schéma MusicXML ; ceux qui valent jusqu'à nouvel
 # ordre sont reportés au début d'une partie qui ne les réimprime pas.
@@ -38,7 +39,6 @@ _ATTRIBUTES_ORDER = (
 )
 _CARRIED = frozenset(_ATTRIBUTES_ORDER) - {"directive", "measure-style"}
 _MUSIC = frozenset({"note", "backup", "forward"})
-_XML_DECLARATION = '<?xml version="1.0" encoding="UTF-8"?>\n'
 
 # Instrument (clé du catalogue) et pupitre imprimés sur la page
 type _Label = tuple[str, int | None]
@@ -182,7 +182,7 @@ def _extract(root: ElementTree.Element, sheets: Sequence[_Sheet]) -> str:
             document.remove(credit)
     for part in document.iterfind("part"):
         _keep_measures(part, kept)
-    return _XML_DECLARATION + ElementTree.tostring(document, encoding="unicode")
+    return write_tree(document)
 
 
 def _keep_measures(part: ElementTree.Element, kept: range) -> None:
