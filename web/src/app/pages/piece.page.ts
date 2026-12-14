@@ -3,10 +3,11 @@ import { RouterLink } from '@angular/router';
 import { Orientation, ORIENTATIONS, Part, Piece } from '../core/api.models';
 import { AuthService } from '../core/auth.service';
 import { CatalogueService } from '../core/catalogue.service';
-import { dateLabel, orientationLabel, pagesLabel } from '../core/labels';
+import { dateLabel, orientationLabel, pagesLabel, pdfFileName } from '../core/labels';
 import { errorMessage } from '../core/problem';
 import { ConfirmButton } from '../shared/confirm-button';
 import { ScorePreview } from '../shared/score-preview';
+import { SharePdf } from '../shared/share-pdf';
 
 /**
  * Un morceau et ses parties : téléchargement du PDF A5 vertical ou horizontal, aperçu, retrait
@@ -14,7 +15,7 @@ import { ScorePreview } from '../shared/score-preview';
  */
 @Component({
   selector: 'app-piece-page',
-  imports: [ConfirmButton, RouterLink, ScorePreview],
+  imports: [ConfirmButton, RouterLink, ScorePreview, SharePdf],
   template: `
     <section class="j6n-container j6n-stack j6n-gap-5">
       <nav class="j6n-breadcrumb" aria-label="Fil d'Ariane">
@@ -63,6 +64,12 @@ import { ScorePreview } from '../shared/score-preview';
                       [attr.download]="fileName(piece, part, orientation)"
                       >PDF {{ orientationLabel(orientation) }}</a
                     >
+                    <app-share-pdf
+                      small
+                      [url]="pdfUrl(part, orientation)"
+                      [fileName]="fileName(piece, part, orientation)"
+                      [label]="'Partager le PDF ' + orientationLabel(orientation)"
+                    />
                   }
                   <button
                     type="button"
@@ -134,9 +141,8 @@ export class PiecePage implements OnInit {
     return this.catalogue.partPdfUrl(part.id, orientation);
   }
 
-  /** Même nom que celui donné par l'API, par exemple « Marche - Cor Fa 1 (vertical).pdf ». */
   protected fileName(piece: Piece, part: Part, orientation: Orientation): string {
-    return `${piece.title} - ${part.label} (${orientationLabel(orientation)}).pdf`;
+    return pdfFileName(piece.title, part.label, orientation);
   }
 
   protected formats(part: Part): string {

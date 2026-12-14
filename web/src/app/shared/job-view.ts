@@ -7,6 +7,7 @@ import {
   flaggedMeasures,
   orientationLabel,
   pagesLabel,
+  pdfFileName,
   sortIssues,
   transpositionLabel,
 } from '../core/labels';
@@ -14,6 +15,7 @@ import { errorMessage } from '../core/problem';
 import { EngravingPane, View, VIEWS } from './engraving-pane';
 import { LayoutEditor } from './layout-editor';
 import { NotesLoader } from './notes-loader';
+import { SharePdf } from './share-pdf';
 
 /**
  * Résultat d'un traitement, déposé par un membre ou lors d'un essai sans compte : avancement ou
@@ -24,7 +26,7 @@ import { NotesLoader } from './notes-loader';
  */
 @Component({
   selector: 'app-job-view',
-  imports: [EngravingPane, LayoutEditor, NgTemplateOutlet, NotesLoader, RouterLink],
+  imports: [EngravingPane, LayoutEditor, NgTemplateOutlet, NotesLoader, RouterLink, SharePdf],
   template: `
     @if (error()) {
       <div class="j6n-alert j6n-alert--danger" role="alert">
@@ -131,13 +133,22 @@ import { NotesLoader } from './notes-loader';
                   </button>
                 }
                 @for (orientation of orientations; track orientation) {
-                  <a
-                    class="j6n-btn j6n-btn--secondary j6n-btn--block"
-                    [href]="files().pdfUrl(orientation)"
-                    download
-                  >
-                    Télécharger le PDF {{ orientationLabel(orientation) }}
-                  </a>
+                  <div class="download">
+                    <a
+                      class="j6n-btn j6n-btn--secondary"
+                      [href]="files().pdfUrl(orientation)"
+                      download
+                    >
+                      Télécharger le PDF {{ orientationLabel(orientation) }}
+                    </a>
+                    <app-share-pdf
+                      [url]="files().pdfUrl(orientation)"
+                      [fileName]="
+                        pdfFileName(result.metadata.title, result.metadata.partLabel, orientation)
+                      "
+                      [label]="'Partager le PDF ' + orientationLabel(orientation)"
+                    />
+                  </div>
                 }
                 <a
                   class="j6n-btn j6n-btn--ghost j6n-btn--block"
@@ -342,6 +353,13 @@ import { NotesLoader } from './notes-loader';
         gap: var(--j6n-space-1);
       }
     }
+    .download {
+      display: flex;
+      gap: var(--j6n-space-2, 0.5rem);
+    }
+    .download > a {
+      flex: 1;
+    }
     .waiting {
       padding-block: var(--j6n-space-6);
       text-align: center;
@@ -458,6 +476,7 @@ export class JobView {
   protected readonly views = VIEWS;
   protected readonly orientations = ORIENTATIONS;
   protected readonly orientationLabel = orientationLabel;
+  protected readonly pdfFileName = pdfFileName;
   protected readonly pagesLabel = pagesLabel;
 
   protected readonly issues = computed(() => sortIssues(this.job().result?.issues ?? []));

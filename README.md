@@ -26,6 +26,8 @@ La page de relecture compare en plein écran la gravure et l'original (redressé
 partie), côte à côte ; Échap ou « Quitter » ramène à la page.
 Le membre qui dépose peut demander un courriel à la fin du traitement : il ferme la page et
 revient par le lien quand la partition est prête (ou que le traitement a échoué).
+À côté de chaque PDF, un bouton de partage le confie au menu de partage du téléphone ou de
+l'ordinateur (WhatsApp, courriel…) : c'est le fichier qui part, pas un lien réservé aux membres.
 
 ## Architecture
 

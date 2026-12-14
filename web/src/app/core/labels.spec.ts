@@ -8,6 +8,7 @@ import {
   jobTitle,
   orientationLabel,
   pagesLabel,
+  pdfFileName,
   pupitreLabel,
   roleLabel,
   sortIssues,
@@ -106,6 +107,15 @@ describe('orientationLabel', () => {
   it('nomme le sens de la page comme les musiciens', () => {
     expect(orientationLabel('portrait')).toBe('vertical');
     expect(orientationLabel('landscape')).toBe('horizontal');
+  });
+});
+
+describe('pdfFileName', () => {
+  it('nomme le PDF comme l’API, sans caractère refusé par les systèmes de fichiers', () => {
+    expect(pdfFileName('Marche', 'Cor Fa 1', 'portrait')).toBe('Marche - Cor Fa 1 (vertical).pdf');
+    expect(pdfFileName('AC/DC : Thunder?', 'Tuba', 'landscape')).toBe(
+      'AC_DC _ Thunder_ - Tuba (horizontal).pdf',
+    );
   });
 });
 

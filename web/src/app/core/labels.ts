@@ -27,6 +27,15 @@ export function orientationLabel(orientation: Orientation): string {
   return ORIENTATION[orientation];
 }
 
+/** Caractères refusés dans un nom de fichier, remplacés comme le fait l'API. */
+const FORBIDDEN_IN_FILENAMES = /[\\/:*?"<>|\p{Cc}]/gu;
+
+/** Nom du PDF d'une partie, le même que celui donné par l'API : « Marche - Cor Fa 1 (vertical).pdf ». */
+export function pdfFileName(title: string, partLabel: string, orientation: Orientation): string {
+  const name = `${title} - ${partLabel}`.replace(FORBIDDEN_IN_FILENAMES, '_').trim();
+  return `${name} (${orientationLabel(orientation)}).pdf`;
+}
+
 export function pagesLabel(count: number): string {
   return `${count} page${count > 1 ? 's' : ''}`;
 }
