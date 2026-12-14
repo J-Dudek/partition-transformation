@@ -73,6 +73,8 @@ est à reporter dans l'autre.
   propriétaire du dossier partagé.
 - La JVM d'Audiveris prend au plus 75 % de la mémoire du conteneur : fixer une limite
   (`mem_limit: 2g` suffit largement).
+- L'image embarque un cache de démarrage de la JVM d'Audiveris (cache AOT de Java 25), entraîné
+  à sa construction par `python -m jobs.audiveris_cache`.
 
 ## Tests d'intégration
 
