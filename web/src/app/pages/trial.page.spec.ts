@@ -112,6 +112,7 @@ describe('TrialPage', () => {
       '/api/public/jobs/jeton/musicxml?part=1',
     ]);
     expect(element.textContent).not.toContain('Publier');
+    expect(element.textContent).not.toContain('Corriger les notes');
   });
 
   it('ouvre chaque partie découpée dans le fichier par le même lien', async () => {

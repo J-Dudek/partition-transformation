@@ -1,14 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import {
-  Component,
-  computed,
-  effect,
-  ElementRef,
-  input,
-  output,
-  signal,
-  viewChild,
-} from '@angular/core';
+import { Component, computed, ElementRef, input, output, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { EngravingRequest, Issue, JobState, MeasureBox, ORIENTATIONS } from '../core/api.models';
 import { JobFiles } from '../core/job-files';
@@ -23,21 +14,32 @@ import {
 import { errorMessage } from '../core/problem';
 import { EngravingPane, View, VIEWS } from './engraving-pane';
 import { LayoutEditor } from './layout-editor';
+import { NoteEditor } from './note-editor';
 import { NotesLoader } from './notes-loader';
+import { OriginalPages } from './original-pages';
 import { SharePdf } from './share-pdf';
 
 /**
  * Résultat d'un traitement, déposé par un membre ou lors d'un essai sans compte : avancement ou
  * échec, puis caractéristiques, anomalies, téléchargements et aperçu (PDF ou notes reconnues). Le
  * contenu projeté prend place en tête des actions (publication pour un membre). Une partie
- * modifiable se regrave avec d'autres réglages de mise en page (`engrave`) ; celle d'un membre se
- * remplace par un MusicXML corrigé dans MuseScore (`correct`). Quand le traitement a
- * gardé l'original, gravure et original se comparent côte à côte en plein écran, et la mesure
- * qu'une anomalie signale s'y montre encadrée.
+ * modifiable se regrave avec d'autres réglages de mise en page (`engrave`) ; les notes de celle
+ * d'un membre se corrigent dans l'éditeur de notes, ou par un MusicXML corrigé dans MuseScore
+ * (`correct`). Quand le traitement a gardé l'original, gravure et original se comparent côte à côte
+ * en plein écran, et la mesure qu'une anomalie signale s'y montre encadrée.
  */
 @Component({
   selector: 'app-job-view',
-  imports: [EngravingPane, LayoutEditor, NgTemplateOutlet, NotesLoader, RouterLink, SharePdf],
+  imports: [
+    EngravingPane,
+    LayoutEditor,
+    NgTemplateOutlet,
+    NoteEditor,
+    NotesLoader,
+    OriginalPages,
+    RouterLink,
+    SharePdf,
+  ],
   template: `
     @if (error()) {
       <div class="j6n-alert j6n-alert--danger" role="alert">
@@ -108,11 +110,12 @@ import { SharePdf } from './share-pdf';
                     <p class="j6n-alert__title">Reconnaissance à vérifier</p>
                     <p>
                       Beaucoup de mesures semblent mal reconnues. Comparez avec l'original ; au
-                      besoin, corrigez le MusicXML dans MuseScore
+                      besoin,
                       @if (correctable()) {
+                        corrigez les notes (« Corriger les notes »), ou le MusicXML dans MuseScore
                         puis envoyez-le avec « Remplacer par un MusicXML corrigé ».
                       } @else {
-                        puis déposez-le à nouveau.
+                        corrigez le MusicXML dans MuseScore puis déposez-le à nouveau.
                       }
                     </p>
                   </div>
@@ -141,16 +144,31 @@ import { SharePdf } from './share-pdf';
                             >{{ issue.severity }}</span
                           >
                           <span>{{ issue.message }}</span>
-                          @if (boxFor(issue); as box) {
-                            <button
-                              type="button"
-                              class="j6n-btn j6n-btn--ghost j6n-btn--sm locate"
-                              aria-haspopup="dialog"
-                              (click)="locate(box)"
-                            >
-                              Voir sur l’original
-                              <span class="j6n-sr-only">(mesure {{ box.measure }})</span>
-                            </button>
+                          @if (boxFor(issue) || (correctable() && issue.measure !== null)) {
+                            <div class="issue-actions">
+                              @if (correctable() && issue.measure !== null) {
+                                <button
+                                  type="button"
+                                  class="j6n-btn j6n-btn--ghost j6n-btn--sm"
+                                  aria-haspopup="dialog"
+                                  (click)="correctNotes(issue.measure)"
+                                >
+                                  Corriger
+                                  <span class="j6n-sr-only">la mesure {{ issue.measure }}</span>
+                                </button>
+                              }
+                              @if (boxFor(issue); as box) {
+                                <button
+                                  type="button"
+                                  class="j6n-btn j6n-btn--ghost j6n-btn--sm locate"
+                                  aria-haspopup="dialog"
+                                  (click)="locate(box)"
+                                >
+                                  Voir sur l’original
+                                  <span class="j6n-sr-only">(mesure {{ box.measure }})</span>
+                                </button>
+                              }
+                            </div>
                           }
                         </li>
                       }
@@ -168,6 +186,16 @@ import { SharePdf } from './share-pdf';
                     (click)="edit()"
                   >
                     Ajuster la mise en page
+                  </button>
+                }
+                @if (correctable()) {
+                  <button
+                    type="button"
+                    class="j6n-btn j6n-btn--secondary j6n-btn--block"
+                    aria-haspopup="dialog"
+                    (click)="correctNotes(null)"
+                  >
+                    Corriger les notes
                   </button>
                 }
                 @for (orientation of orientations; track orientation) {
@@ -253,11 +281,11 @@ import { SharePdf } from './share-pdf';
                 @if (result.originalPages) {
                   <dialog
                     #compareDialog
-                    class="j6n-modal compare-dialog"
+                    class="j6n-modal fullscreen-dialog"
                     aria-labelledby="compare-title"
                     (close)="closeCompare()"
                   >
-                    <header class="j6n-modal__header compare-dialog__header">
+                    <header class="j6n-modal__header fullscreen-dialog__header compare-header">
                       <h2 id="compare-title" class="j6n-modal__title">
                         {{ result.metadata.partLabel }} : gravure et original
                       </h2>
@@ -275,8 +303,8 @@ import { SharePdf } from './share-pdf';
                       </button>
                     </header>
                     @if (comparing()) {
-                      <div class="compare-dialog__body">
-                        <section class="compare-pane" aria-label="Gravure">
+                      <div class="fullscreen-dialog__body">
+                        <section class="fullscreen-pane" aria-label="Gravure">
                           <app-engraving-pane
                             fill
                             [result]="result"
@@ -286,34 +314,15 @@ import { SharePdf } from './share-pdf';
                             [flagged]="flagged()"
                           />
                         </section>
-                        <section class="compare-pane originals" aria-label="Original déposé">
-                          <p class="j6n-sr-only" aria-live="polite">
-                            @if (located(); as box) {
-                              Mesure {{ box.measure }} encadrée, page {{ box.page }}.
-                            }
-                          </p>
-                          @for (page of pages(result.originalPages); track page) {
-                            <a class="original" [href]="files().originalUrl(page)" target="_blank">
-                              <img
-                                [src]="files().originalUrl(page)"
-                                [alt]="'Original, page ' + page"
-                                [attr.loading]="located()?.page === page ? null : 'lazy'"
-                              />
-                              @if (located(); as box) {
-                                @if (box.page === page) {
-                                  <span
-                                    #locatedMark
-                                    class="located"
-                                    aria-hidden="true"
-                                    [style.left.%]="box.x * 100"
-                                    [style.top.%]="box.y * 100"
-                                    [style.width.%]="box.width * 100"
-                                    [style.height.%]="box.height * 100"
-                                  ></span>
-                                }
-                              }
-                            </a>
-                          }
+                        <section
+                          class="fullscreen-pane fullscreen-pane--muted"
+                          aria-label="Original déposé"
+                        >
+                          <app-original-pages
+                            [files]="files()"
+                            [count]="result.originalPages"
+                            [located]="located()"
+                          />
                         </section>
                       </div>
                     }
@@ -322,6 +331,18 @@ import { SharePdf } from './share-pdf';
               }
             </div>
           </div>
+          @if (correcting(); as session) {
+            @if (musicXml(); as xml) {
+              <app-note-editor
+                [musicXml]="xml"
+                [result]="result"
+                [files]="files()"
+                [measure]="session.measure"
+                (corrected)="sendEditedCorrection($event)"
+                (closed)="correcting.set(null)"
+              />
+            }
+          }
         }
       }
       @default {
@@ -423,16 +444,18 @@ import { SharePdf } from './share-pdf';
     .issues .j6n-badge {
       justify-self: start;
     }
-    .issues .locate {
+    .issue-actions {
       grid-column: 2;
-      justify-self: start;
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--j6n-space-2);
     }
     @media (max-width: 30rem) {
       .issues li {
         grid-template-columns: 1fr;
         gap: var(--j6n-space-1);
       }
-      .issues .locate {
+      .issue-actions {
         grid-column: 1;
       }
     }
@@ -464,92 +487,16 @@ import { SharePdf } from './share-pdf';
     .preview-bar .j6n-segmented {
       flex: 1 1 18rem;
     }
-    dialog.compare-dialog {
-      width: 100%;
-      max-width: none;
-      height: 100%;
-      max-height: none;
-      border-radius: 0;
-    }
-    dialog.compare-dialog[open] {
-      display: grid;
-      grid-template-rows: auto minmax(0, 1fr);
-    }
-    .compare-dialog__header {
-      flex-wrap: wrap;
-      align-items: center;
-      padding-block-end: var(--j6n-space-4);
-      border-block-end: 1px solid var(--j6n-border);
-    }
-    .compare-dialog__header h2 {
-      flex: 1 1 0;
-      min-width: 0;
-    }
     /* petit écran : Quitter à côté du titre, le choix de la vue dessous sur toute la largeur */
-    .compare-dialog__header .j6n-segmented {
+    .compare-header .j6n-segmented {
       order: 1;
       flex: 1 1 100%;
     }
-    .compare-dialog__header kbd {
-      margin-inline-start: var(--j6n-space-2);
-      font-family: var(--j6n-font-mono), monospace;
-      font-size: var(--j6n-text-xs);
-      color: var(--j6n-text-muted);
-    }
-    @media (pointer: coarse) {
-      .compare-dialog__header kbd {
-        display: none;
-      }
-    }
-    .compare-dialog__body {
-      display: grid;
-      grid-template-rows: 1fr 1fr;
-      min-height: 0;
-    }
     @media (min-width: 48rem) {
-      .compare-dialog__header .j6n-segmented {
+      .compare-header .j6n-segmented {
         order: 0;
         flex: 0 1 26rem;
       }
-      .compare-dialog__body {
-        grid-template-rows: none;
-        grid-template-columns: 1fr 1fr;
-      }
-      .compare-pane + .compare-pane {
-        border-inline-start: 1px solid var(--j6n-border);
-      }
-    }
-    .compare-pane {
-      min-height: 0;
-      overflow: auto;
-      overscroll-behavior: contain;
-      padding: var(--j6n-space-4);
-    }
-    .originals {
-      display: grid;
-      align-content: start;
-      gap: var(--j6n-space-3);
-      background: var(--j6n-surface-2);
-    }
-    .originals img {
-      display: block;
-      width: 100%;
-      height: auto;
-      border: 1px solid var(--j6n-border);
-      border-radius: var(--j6n-radius-md);
-      background: #fff;
-    }
-    .original {
-      position: relative;
-      display: block;
-    }
-    .located {
-      position: absolute;
-      border: 3px solid var(--j6n-danger);
-      border-radius: var(--j6n-radius-sm);
-      background: color-mix(in srgb, var(--j6n-danger) 12%, transparent);
-      box-shadow: 0 0 0 9999px color-mix(in srgb, var(--j6n-text) 18%, transparent);
-      pointer-events: none;
     }
   `,
 })
@@ -578,7 +525,8 @@ export class JobView {
   private readonly compareDialog = viewChild<ElementRef<HTMLDialogElement>>('compareDialog');
   /** Mesure montrée encadrée sur l'original, en plein écran. */
   protected readonly located = signal<MeasureBox | null>(null);
-  private readonly locatedMark = viewChild<ElementRef<HTMLElement>>('locatedMark');
+  /** Éditeur de notes ouvert, sur la mesure d'une anomalie ou au début. */
+  protected readonly correcting = signal<{ measure: number | null } | null>(null);
   private readonly boxes = computed(
     () => new Map((this.job().result?.measures ?? []).map((box) => [box.measure, box])),
   );
@@ -595,11 +543,6 @@ export class JobView {
   );
   protected staff(mm: number): string {
     return mm.toFixed(1).replace('.', ',');
-  }
-
-  constructor() {
-    // la mesure encadrée vient sous les yeux dès que sa page est affichée
-    effect(() => this.locatedMark()?.nativeElement.scrollIntoView?.({ block: 'center' }));
   }
 
   protected compare(): void {
@@ -620,11 +563,6 @@ export class JobView {
   protected closeCompare(): void {
     this.comparing.set(false);
     this.located.set(null);
-  }
-
-  /** Numéros des pages, de 1 à `count`. */
-  protected pages(count: number): number[] {
-    return Array.from({ length: count }, (_, index) => index + 1);
   }
 
   protected skipped(pages: number[]): string {
@@ -648,16 +586,36 @@ export class JobView {
     this.engrave.emit(request);
   }
 
-  /** Les notes vont changer : l'aperçu les rechargera depuis la gravure du MusicXML corrigé. */
+  /** Ouvre l'éditeur de notes dès le MusicXML chargé ; s'il ne se charge pas, l'erreur reste seule. */
+  protected async correctNotes(measure: number | null): Promise<void> {
+    this.correcting.set({ measure });
+    await this.loadMusicXml();
+    if (this.musicXml() === null) {
+      this.correcting.set(null);
+    }
+  }
+
+  /** MusicXML corrigé dans MuseScore. */
   protected sendCorrection(event: Event): void {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     input.value = '';
     if (file) {
-      this.musicXml.set(null);
-      this.view.set('portrait');
-      this.correct.emit(file);
+      this.submitCorrection(file);
     }
+  }
+
+  /** MusicXML corrigé dans l'éditeur de notes. */
+  protected sendEditedCorrection(file: File): void {
+    this.correcting.set(null);
+    this.submitCorrection(file);
+  }
+
+  /** Les notes vont changer : l'aperçu les rechargera depuis la gravure du MusicXML corrigé. */
+  private submitCorrection(file: File): void {
+    this.musicXml.set(null);
+    this.view.set('portrait');
+    this.correct.emit(file);
   }
 
   private async loadMusicXml(): Promise<void> {

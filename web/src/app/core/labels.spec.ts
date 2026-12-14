@@ -10,6 +10,7 @@ import {
   pagesLabel,
   pdfFileName,
   pupitreLabel,
+  quartersLabel,
   roleLabel,
   sortIssues,
   statusLabel,
@@ -123,6 +124,16 @@ describe('pagesLabel', () => {
   it('accorde le nombre de pages', () => {
     expect(pagesLabel(1)).toBe('1 page');
     expect(pagesLabel(3)).toBe('3 pages');
+  });
+});
+
+describe('quartersLabel', () => {
+  it('écrit une durée en noires comme le contrôle du worker', () => {
+    expect(quartersLabel(4.5)).toBe('4,5 noires');
+    expect(quartersLabel(4)).toBe('4 noires');
+    expect(quartersLabel(1)).toBe('1 noire');
+    expect(quartersLabel(0.5)).toBe('0,5 noire');
+    expect(quartersLabel(1 / 3)).toBe('0,333 noire');
   });
 });
 

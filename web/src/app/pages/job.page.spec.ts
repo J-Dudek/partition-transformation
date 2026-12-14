@@ -185,7 +185,7 @@ describe('JobPage', () => {
     const button = (root: HTMLElement, text: string) =>
       [...root.querySelectorAll('button')].find((b) => b.textContent?.includes(text))!;
     const originals = () =>
-      [...dialog.querySelectorAll<HTMLImageElement>('.originals img')].map((page) => [
+      [...dialog.querySelectorAll<HTMLImageElement>('app-original-pages img')].map((page) => [
         page.getAttribute('src'),
         page.alt,
       ]);
@@ -233,7 +233,7 @@ describe('JobPage', () => {
     const { fixture, element } = await open();
     const dialog = element.querySelector('dialog')!;
     const located = () => dialog.querySelector<HTMLElement>('.located');
-    const locate = [...element.querySelectorAll<HTMLButtonElement>('.issues button')];
+    const locate = [...element.querySelectorAll<HTMLButtonElement>('.issues button.locate')];
     expect(locate.map((candidate) => candidate.textContent?.trim())).toEqual([
       'Voir sur l’original (mesure 4)',
     ]);
@@ -250,7 +250,7 @@ describe('JobPage', () => {
       '30%',
       '5%',
     ]);
-    expect(dialog.querySelector('.originals [aria-live]')!.textContent).toContain(
+    expect(dialog.querySelector('app-original-pages [aria-live]')!.textContent).toContain(
       'Mesure 4 encadrée, page 2',
     );
 
@@ -345,6 +345,7 @@ describe('JobPage', () => {
     service.get.mockResolvedValue(job({ status: 'SUCCEEDED', result: result(), partId: 'part-1' }));
     const { element } = await open();
     expect(element.textContent).not.toContain('Ajuster la mise en page');
+    expect(element.textContent).toContain('Corriger les notes');
     expect(element.textContent).toContain('Remplacer par un MusicXML corrigé');
     expect(element.textContent).toContain('Une correction des notes l’y remplace');
   });
@@ -380,6 +381,62 @@ describe('JobPage', () => {
       await fixture.whenStable();
       expect(element.textContent).toContain('MusicXML corrigé par vos soins');
     });
+  });
+
+  it('corrige les notes dans l’éditeur, depuis la mesure qu’une anomalie signale', async () => {
+    emulateDialogs();
+    musicXml.mockResolvedValue(
+      '<score-partwise><part-list><score-part id="P1"/></part-list><part id="P1">' +
+        '<measure number="4"><attributes><divisions>1</divisions>' +
+        '<time><beats>4</beats><beat-type>4</beat-type></time>' +
+        '<clef><sign>G</sign><line>2</line></clef></attributes>' +
+        '<note><pitch><step>C</step><octave>5</octave></pitch><duration>4</duration>' +
+        '<type>whole</type></note></measure></part></score-partwise>',
+    );
+    const flagged: Issue = {
+      severity: 'avertissement',
+      code: 'duree-mesure',
+      message: 'Mesure 4 : 3 temps au lieu de 4.',
+      measure: 4,
+      part: null,
+    };
+    service.get.mockResolvedValue(
+      job({ status: 'SUCCEEDED', result: result({ issues: [flagged] }) }),
+    );
+    const pending = job({
+      status: 'PENDING',
+      reengraving: true,
+      kind: 'CORRECT',
+      result: result(),
+    });
+    service.correct.mockResolvedValue(pending);
+    const { fixture, element } = await open();
+    const editor = () => element.querySelector<HTMLElement>('app-note-editor');
+
+    button(element, 'Corriger la mesure 4').click();
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(editor()?.querySelector('dialog')?.open).toBe(true);
+    });
+    expect(editor()!.querySelector('#note-editor-selection')!.textContent).toContain(
+      'Mesure 4 · ronde · do 4',
+    );
+
+    service.get.mockResolvedValueOnce(pending);
+    editor()!
+      .querySelector('.score')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+    await fixture.whenStable();
+    button(editor()!, 'Enregistrer').click();
+
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(element.textContent).toContain('Contrôle et gravure de votre MusicXML corrigé');
+    });
+    expect(editor()).toBeNull();
+    const [id, file] = service.correct.mock.calls[0] as [string, File];
+    expect(id).toBe('job-1');
+    expect(await file.text()).toContain('<step>D</step>');
   });
 
   it('explique pourquoi le MusicXML corrigé n’a pas été pris en compte', async () => {

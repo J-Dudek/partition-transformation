@@ -29,11 +29,18 @@ projet Audiveris ; rien n'est encadré quand elle n'est pas certaine).
 L'aperçu des notes reconnues s'écoute (Web Audio, au tempo écrit ou plus lent) : la mesure jouée
 est surlignée, et un appui sur une mesure fait écouter à partir d'elle. Une fausse note ou un
 rythme faux s'entend plus vite qu'il ne se voit.
-Quand la reconnaissance reste fautive, le membre corrige le MusicXML téléchargé dans MuseScore et
-le renvoie (« Remplacer par un MusicXML corrigé », `.musicxml` ou `.mxl`) : la partie est contrôlée
-et regravée avec le même en-tête et les mêmes réglages, sans nouvelle reconnaissance. Une partie
-déjà publiée se corrige de même : le catalogue garde l'ancienne jusqu'à ce que la nouvelle soit
-gravée.
+Quand la reconnaissance reste fautive, le membre corrige les notes sur le site : « Corriger les
+notes » (ou « Corriger » à côté d'une anomalie, sur sa mesure) ouvre en plein écran la gravure à
+côté de l'original. On touche une note, puis on change son nom (do → ré), son octave, son
+altération ou sa figure (blanche → ronde, pointée ou non), on la retire d'un accord ou on la
+remplace par un silence ; au clavier, les touches de MuseScore (flèches, 7 ronde… 2 triple croche,
+point, Suppr, Ctrl+Z). Chaque correction regrave la partie dans le navigateur, les mesures dont la
+durée ne tombe pas juste restent en rouge, et la mesure de la note est encadrée sur l'original.
+Pour le reste (mesure manquante, voix, liaisons…), il corrige le MusicXML téléchargé dans MuseScore
+et le renvoie (« Remplacer par un MusicXML corrigé », `.musicxml` ou `.mxl`). Dans les deux cas, la
+partie est contrôlée et regravée avec le même en-tête et les mêmes réglages, sans nouvelle
+reconnaissance. Une partie déjà publiée se corrige de même : le catalogue garde l'ancienne jusqu'à
+ce que la nouvelle soit gravée.
 Le membre qui dépose peut demander un courriel à la fin du traitement : il ferme la page et
 revient par le lien quand la partition est prête (ou que le traitement a échoué).
 À côté de chaque PDF, un bouton de partage le confie au menu de partage du téléphone ou de

@@ -36,6 +36,12 @@ export function pdfFileName(title: string, partLabel: string, orientation: Orien
   return `${name} (${orientationLabel(orientation)}).pdf`;
 }
 
+/** Durée en noires, comme le contrôle du worker l'écrit : « 4,5 noires », « 1 noire ». */
+export function quartersLabel(quarters: number): string {
+  const value = String(Math.round(quarters * 1000) / 1000).replace('.', ',');
+  return `${value} noire${quarters > 1 ? 's' : ''}`;
+}
+
 export function pagesLabel(count: number): string {
   return `${count} page${count > 1 ? 's' : ''}`;
 }

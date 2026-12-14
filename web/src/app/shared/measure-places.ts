@@ -28,6 +28,98 @@ const TRANSLATE = /translate\(\s*(-?[\d.]+)[\s,]+(-?[\d.]+)\s*\)/;
  */
 export function measurePlaces(pages: readonly string[]): Map<string, MeasurePlace> {
   const places = new Map<string, MeasurePlace>();
+  eachMeasure(pages, (measure, bounds, page, frame) => {
+    const top = bounds.top - MARGIN_INTERLINES * bounds.interline;
+    const bottom = bounds.bottom + MARGIN_INTERLINES * bounds.interline;
+    places.set(measure.id, {
+      n: measure.getAttribute('data-n'),
+      page,
+      box: frame({
+        x: bounds.left,
+        y: top,
+        width: bounds.right - bounds.left,
+        height: bottom - top,
+      }),
+    });
+  });
+  return places;
+}
+
+/** Où se trouve une note (ou un silence) dans les pages gravées par Verovio. */
+export interface NotePlace {
+  /** Identifiant de son élément (`g.note`, `g.rest`, `g.mRest`), repris du MusicXML. */
+  id: string;
+  /** Page, à partir de 0. */
+  page: number;
+  /** Autour de sa tête (du signe, pour un silence), avec de quoi la toucher du doigt. */
+  box: Box;
+}
+
+/** Demi-hauteur de la zone d'une tête de note, et d'un silence, en interlignes. */
+const NOTE_REACH = 0.75;
+const REST_REACH = 1.5;
+
+/**
+ * Place de chaque note et de chaque silence des pages SVG de Verovio, d'après la position de sa
+ * tête (le glyphe SMuFL part de sa gauche, sur la ligne ou l'interligne de la note) : de quoi
+ * retrouver la note touchée et l'entourer.
+ */
+export function notePlaces(pages: readonly string[]): NotePlace[] {
+  const places: NotePlace[] = [];
+  eachMeasure(pages, (measure, { interline }, page, frame) => {
+    measure.querySelectorAll('g.note, g.rest, g.mRest').forEach((element) => {
+      const glyph = element.classList.contains('note')
+        ? element.querySelector('g.notehead > use')
+        : Array.from(element.children).find((child) => child.tagName === 'use');
+      const origin = TRANSLATE.exec(glyph?.getAttribute('transform') ?? '');
+      if (!element.id || !origin) {
+        return;
+      }
+      const [x, y] = [Number(origin[1]), Number(origin[2])];
+      const reach = (element.classList.contains('note') ? NOTE_REACH : REST_REACH) * interline;
+      places.push({
+        id: element.id,
+        page,
+        box: frame({
+          x: x - 0.3 * interline,
+          y: y - reach,
+          width: 1.9 * interline,
+          height: 2 * reach,
+        }),
+      });
+    });
+  });
+  return places;
+}
+
+/** Note de cette page touchée en ce point (en fractions de la page) : la plus proche. */
+export function noteAt(
+  places: readonly NotePlace[],
+  page: number,
+  x: number,
+  y: number,
+): string | null {
+  let nearest: { id: string; distance: number } | null = null;
+  for (const { id, page: on, box } of places) {
+    if (on !== page || !contains(box, x, y)) {
+      continue;
+    }
+    const distance = Math.hypot(x - (box.x + box.width / 2), y - (box.y + box.height / 2));
+    if (!nearest || distance < nearest.distance) {
+      nearest = { id, distance };
+    }
+  }
+  return nearest?.id ?? null;
+}
+
+/** Rectangle en unités SVG → en fractions de la page. */
+type Frame = (box: Box) => Box;
+
+/** Chaque mesure à portée de chaque page lisible, avec de quoi placer ses éléments sur la page. */
+function eachMeasure(
+  pages: readonly string[],
+  visit: (measure: Element, bounds: StaffBounds, page: number, frame: Frame) => void,
+): void {
   pages.forEach((svg, page) => {
     const document = new DOMParser().parseFromString(svg, 'image/svg+xml');
     const scale = document.querySelector('svg.definition-scale');
@@ -43,26 +135,23 @@ export function measurePlaces(pages: readonly string[]): Map<string, MeasurePlac
       document.querySelector('g.page-margin')?.getAttribute('transform') ?? '',
     );
     const [dx, dy] = offset ? [Number(offset[1]), Number(offset[2])] : [0, 0];
+    const frame: Frame = (box) => ({
+      x: (box.x + dx) / width,
+      y: (box.y + dy) / height,
+      width: box.width / width,
+      height: box.height / height,
+    });
     document.querySelectorAll('g.measure').forEach((measure) => {
       const bounds = staffBounds(measure);
-      if (!measure.id || !bounds) {
-        return;
+      if (measure.id && bounds) {
+        visit(measure, bounds, page, frame);
       }
-      const top = bounds.top - MARGIN_INTERLINES * bounds.interline;
-      const bottom = bounds.bottom + MARGIN_INTERLINES * bounds.interline;
-      places.set(measure.id, {
-        n: measure.getAttribute('data-n'),
-        page,
-        box: {
-          x: (bounds.left + dx) / width,
-          y: (top + dy) / height,
-          width: (bounds.right - bounds.left) / width,
-          height: (bottom - top) / height,
-        },
-      });
     });
   });
-  return places;
+}
+
+function contains(box: Box, x: number, y: number): boolean {
+  return x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height;
 }
 
 /** Mesure de cette page qui contient ce point (en fractions de la page). */
@@ -73,14 +162,7 @@ export function measureAt(
   y: number,
 ): string | null {
   for (const [id, place] of places) {
-    const { box } = place;
-    if (
-      place.page === page &&
-      x >= box.x &&
-      x <= box.x + box.width &&
-      y >= box.y &&
-      y <= box.y + box.height
-    ) {
+    if (place.page === page && contains(place.box, x, y)) {
       return id;
     }
   }
