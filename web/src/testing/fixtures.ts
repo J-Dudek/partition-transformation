@@ -44,6 +44,7 @@ export function result(overrides: Partial<JobResult> = {}): JobResult {
     },
     transposition: null,
     skippedPages: [],
+    originalPages: 0,
     ...overrides,
   };
 }

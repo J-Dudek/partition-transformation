@@ -8,6 +8,8 @@ export interface JobFiles {
   readonly musicXmlUrl: string;
   /** MusicXML reconnu, pour l'aperçu des notes. */
   musicXml(): Promise<string>;
+  /** Page de l'original (à partir de 1), en image. */
+  originalUrl(page: number): string;
 }
 
 /** @param params ajoutés à chaque adresse (rang de la partie d'un essai) */
@@ -25,5 +27,6 @@ export function jobFiles(
     pdfUrl: (orientation) => url('pdf', { orientation }),
     musicXmlUrl,
     musicXml: () => firstValueFrom(http.get(musicXmlUrl, { responseType: 'text' })),
+    originalUrl: (page) => url(`original/${page}`),
   };
 }

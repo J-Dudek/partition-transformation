@@ -354,6 +354,21 @@ def encode_image(pixels: NDArray[np.uint8], image_format: str = "PNG", **options
     return buffer.getvalue()
 
 
+def decode_image(data: bytes) -> NDArray[np.uint8]:
+    """Pixels en niveaux de gris d'une image encodée (PNG, JPEG…)."""
+    pixels = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_GRAYSCALE)
+    assert pixels is not None, "image illisible"
+    return np.asarray(pixels, dtype=np.uint8)
+
+
+def encode_tiff(pages: Sequence[NDArray[np.uint8]]) -> bytes:
+    """TIFF de plusieurs pages, comme en produit un scanner."""
+    frames = [Image.fromarray(pixels) for pixels in pages]
+    buffer = io.BytesIO()
+    frames[0].save(buffer, format="TIFF", save_all=True, append_images=frames[1:])
+    return buffer.getvalue()
+
+
 def engraved_page(
     musicxml: str, config: PipelineConfig = DEFAULT_CONFIG, *, dpi: int = 300
 ) -> NDArray[np.uint8]:

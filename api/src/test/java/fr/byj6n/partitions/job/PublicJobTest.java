@@ -83,10 +83,18 @@ class PublicJobTest extends ApiTest {
                 .isEqualTo("Marche - Trompette Sib 2 (horizontal).pdf");
         assertThat(mvc.get().uri(ApiPaths.PUBLIC_JOBS + "/" + token + "/musicxml"))
                 .hasStatusOk();
+        MvcTestResult original = mvc.get()
+                .uri(ApiPaths.PUBLIC_JOBS + "/" + token + "/original/1")
+                .exchange();
+        assertThat(original).hasStatusOk().hasContentType(MediaType.IMAGE_JPEG);
+        assertThat(original.getResponse().getContentAsByteArray())
+                .isEqualTo(Fixtures.originalPage(fixtures.trialId(token), 1));
 
         clock.advance(Duration.ofHours(24));
         assertThat(mvc.get().uri(ApiPaths.PUBLIC_JOBS + "/" + token)).hasStatus(HttpStatus.NOT_FOUND);
         assertThat(mvc.get().uri(ApiPaths.PUBLIC_JOBS + "/" + token + "/pdf")).hasStatus(HttpStatus.NOT_FOUND);
+        assertThat(mvc.get().uri(ApiPaths.PUBLIC_JOBS + "/" + token + "/original/1"))
+                .hasStatus(HttpStatus.NOT_FOUND);
     }
 
     @Test

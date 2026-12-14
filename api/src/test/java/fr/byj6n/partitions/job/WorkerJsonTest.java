@@ -35,6 +35,20 @@ class WorkerJsonTest {
                         new JobResult.Engraving(2, 7.03, AUTOMATIC), new JobResult.Engraving(3, 6.51, AUTOMATIC)));
         assertThat(result.transposition()).isEqualTo("P5");
         assertThat(result.skippedPages()).containsExactly(0);
+        assertThat(result.originalPages()).isEqualTo(2);
+    }
+
+    @Test
+    void un_resultat_d_avant_les_pages_originales_n_en_a_aucune() {
+        String json = """
+                {"metadata": {"title": "Marche", "part_label": "Tuba"},
+                 "issues": [], "needs_review": false,
+                 "engravings": {"portrait": {"page_count": 1, "staff_height_mm": 6.5},
+                                "landscape": {"page_count": 1, "staff_height_mm": 6.2}},
+                 "transposition": null, "skipped_pages": []}
+                """;
+
+        assertThat(worker.read(json, JobResult.class).originalPages()).isZero();
     }
 
     @Test

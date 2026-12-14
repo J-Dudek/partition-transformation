@@ -1,7 +1,6 @@
 # PyMuPDF n'est que partiellement typé : ses types inconnus sont tolérés dans ce fichier.
 # pyright: reportUnknownMemberType=false, reportUnknownArgumentType=false
 import dataclasses
-import io
 
 import numpy as np
 import pymupdf
@@ -11,7 +10,7 @@ from PIL import Image
 from pipeline.config import PipelineConfig
 from pipeline.errors import IngestError
 from pipeline.ingest import SourceKind, ingest
-from tests.builders import StaffSpec, encode_image, staff_image
+from tests.builders import StaffSpec, encode_image, encode_tiff, staff_image
 
 
 def _pdf(
@@ -66,10 +65,7 @@ def test_l_orientation_exif_d_une_photo_est_appliquee() -> None:
 
 
 def test_un_tiff_multipage_donne_plusieurs_pages() -> None:
-    frames = [Image.fromarray(np.full((30, 40), value, dtype=np.uint8)) for value in (10, 200)]
-    buffer = io.BytesIO()
-    frames[0].save(buffer, format="TIFF", save_all=True, append_images=frames[1:])
-    result = ingest(buffer.getvalue())
+    result = ingest(encode_tiff([np.full((30, 40), value, dtype=np.uint8) for value in (10, 200)]))
     assert [page.index for page in result.pages] == [0, 1]
     assert [int(page.pixels.mean()) for page in result.pages] == [10, 200]
 

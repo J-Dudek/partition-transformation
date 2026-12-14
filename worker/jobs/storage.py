@@ -52,7 +52,8 @@ class Storage:
 
 @dataclass(frozen=True)
 class ResultPaths:
-    """Chemins relatifs des fichiers produits pour un job : un PDF par sens de page, le MusicXML."""
+    """Chemins relatifs des fichiers produits pour un job : un PDF par sens de page, le MusicXML
+    et les pages de l'original (l'API les retrouve par `ProcessingJob.originalPath`)."""
 
     folder: str
 
@@ -62,6 +63,10 @@ class ResultPaths:
     @property
     def musicxml(self) -> str:
         return f"{self.folder}/partie.musicxml"
+
+    def original(self, page: int) -> str:
+        """Page de l'original, à partir de 1."""
+        return f"{self.folder}/original-{page}.jpg"
 
 
 def result_paths(job_id: uuid.UUID) -> ResultPaths:

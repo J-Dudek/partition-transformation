@@ -32,6 +32,8 @@ public class Fixtures {
     public static final byte[] PORTRAIT_PDF = "%PDF-1.7 partie gravée en vertical".getBytes(StandardCharsets.UTF_8);
     public static final byte[] LANDSCAPE_PDF = "%PDF-1.7 partie gravée en horizontal".getBytes(StandardCharsets.UTF_8);
     public static final String MUSICXML = "<?xml version=\"1.0\"?><score-partwise/>";
+    /** Pages de l'original d'une partie traitée, autant que l'exemple du contrat en compte. */
+    public static final int ORIGINAL_PAGES = 2;
 
     private final JdbcClient jdbc;
     private final MemberService members;
@@ -138,6 +140,9 @@ public class Fixtures {
         write(folder + "/partie-portrait.pdf", PORTRAIT_PDF);
         write(folder + "/partie-landscape.pdf", LANDSCAPE_PDF);
         write(folder + "/partie.musicxml", MUSICXML.getBytes(StandardCharsets.UTF_8));
+        for (int page = 1; page <= ORIGINAL_PAGES; page++) {
+            write(folder + "/original-" + page + ".jpg", originalPage(jobId, page));
+        }
         ObjectNode result = contractExample();
         metadata.accept((ObjectNode) result.get("metadata"));
         return Map.of(
@@ -178,6 +183,11 @@ public class Fixtures {
      */
     private OffsetDateTime now() {
         return OffsetDateTime.ofInstant(clock.instant(), clock.getZone());
+    }
+
+    /** Contenu de la page {@code page} de l'original d'une partie, rangée par le worker. */
+    public static byte[] originalPage(UUID jobId, int page) {
+        return ("JPEG de " + jobId + ", page " + page + " de l'original").getBytes(StandardCharsets.UTF_8);
     }
 
     public ObjectNode contractExample() {

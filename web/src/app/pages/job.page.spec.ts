@@ -19,6 +19,7 @@ describe('JobPage', () => {
     files: vi.fn((id: string) => ({
       pdfUrl: (orientation: string) => `/api/jobs/${id}/pdf?orientation=${orientation}`,
       musicXmlUrl: `/api/jobs/${id}/musicxml`,
+      originalUrl: (page: number) => `/api/jobs/${id}/original/${page}`,
       musicXml,
     })),
   };
@@ -149,6 +150,37 @@ describe('JobPage', () => {
     await fixture.whenStable();
     expect(opened()).toBe('/api/jobs/job-1/pdf?orientation=landscape');
     expect(element.textContent).toContain('2 pages A5 horizontal');
+  });
+
+  it('montre l’original à côté de la gravure', async () => {
+    service.get.mockResolvedValue(
+      job({ status: 'SUCCEEDED', result: result({ originalPages: 2 }) }),
+    );
+    const { fixture, element } = await open();
+    const toggle = [...element.querySelectorAll<HTMLLabelElement>('label.j6n-toggle')].find(
+      (label) => label.textContent?.includes('Original à côté'),
+    )!;
+    const originals = () =>
+      [...element.querySelectorAll<HTMLImageElement>('.originals img')].map((page) => [
+        page.getAttribute('src'),
+        page.alt,
+      ]);
+    expect(originals()).toEqual([]);
+
+    toggle.querySelector('input')!.click();
+    await fixture.whenStable();
+    expect(originals()).toEqual([
+      ['/api/jobs/job-1/original/1', 'Original, page 1'],
+      ['/api/jobs/job-1/original/2', 'Original, page 2'],
+    ]);
+    // la gravure reste affichée
+    expect(element.textContent).toContain('Ouvrir le PDF');
+  });
+
+  it('ne propose pas l’original quand le traitement ne l’a pas gardé', async () => {
+    service.get.mockResolvedValue(job({ status: 'SUCCEEDED', result: result() }));
+    const { element } = await open();
+    expect(element.textContent).not.toContain('Original à côté');
   });
 
   it('supprime le dépôt après confirmation et revient à la liste', async () => {

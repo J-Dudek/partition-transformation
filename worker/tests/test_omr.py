@@ -46,6 +46,7 @@ def _pages(count: int = 2) -> list[PreprocessedPage]:
             skew_deg=0.0,
             scale=scale,
             resize_factor=1.0,
+            original=b"",
         )
         for index in range(count)
     ]

@@ -62,6 +62,9 @@ class PreprocessedPage:
     scale: StaffScale
     """Interligne mesuré sur l'image produite."""
     resize_factor: float
+    original: bytes
+    """Même cadrage en niveaux de gris (JPEG redressé, ombres effacées, réduit pour l'aperçu) :
+    l'interface le montre à côté de la gravure."""
 
 
 @dataclass(frozen=True)
@@ -108,7 +111,9 @@ def _preprocess_page(page: PageImage, config: PipelineConfig) -> list[Preprocess
 def _scaled(
     index: int, gray: GrayImage, skew: float, scale: StaffScale, config: PipelineConfig
 ) -> PreprocessedPage:
-    """Met l'image à l'interligne attendu par Audiveris, sans dépasser la taille qu'il accepte."""
+    """Met l'image à l'interligne attendu par Audiveris, sans dépasser la taille qu'il accepte,
+    et en garde un aperçu pour l'interface."""
+    original = _preview(gray, config)
     factor = 1.0
     if not config.omr_min_interline_px <= scale.interline_px <= config.omr_max_interline_px:
         factor = config.omr_target_interline_px / scale.interline_px
@@ -125,7 +130,23 @@ def _scaled(
         skew_deg=skew,
         scale=estimate_staff_scale(binary),
         resize_factor=factor,
+        original=original,
     )
+
+
+def _preview(gray: GrayImage, config: PipelineConfig) -> bytes:
+    """Image réduite à la largeur de l'aperçu (jamais agrandie), en JPEG."""
+    height, width = gray.shape
+    if width > config.original_preview_width_px:
+        size = (
+            config.original_preview_width_px,
+            max(1, round(height * config.original_preview_width_px / width)),
+        )
+        gray = np.asarray(cv2.resize(gray, size, interpolation=cv2.INTER_AREA), dtype=np.uint8)
+    _, encoded = cv2.imencode(
+        ".jpg", gray, [cv2.IMWRITE_JPEG_QUALITY, config.original_jpeg_quality]
+    )
+    return encoded.tobytes()
 
 
 def section_bounds(

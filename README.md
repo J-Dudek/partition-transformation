@@ -18,6 +18,7 @@ au catalogue.
 
 Un fichier qui enchaîne plusieurs parties (une par instrument ou pupitre, éventuellement
 imprimées deux fois par feuille) est découpé : chaque partie devient un dépôt à part.
+La page de relecture montre l'original (redressé, découpé à la partie) à côté de la gravure.
 
 ## Architecture
 

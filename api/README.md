@@ -54,12 +54,13 @@ par champ pour les saisies invalides.
 | POST    | `/api/jobs`                        |         | dépôt multipart (`file` + saisie facultative) |
 | GET     | `/api/jobs`, `/api/jobs/{id}`      |         | mes dépôts et leur état                      |
 | GET     | `/api/jobs/{id}/pdf`, `…/musicxml` |         | résultat avant publication (voir ci-dessous) |
+| GET     | `/api/jobs/{id}/original/{page}`   |         | page de l'original (JPEG, de 1 à `result.originalPages`), à comparer avec la gravure |
 | DELETE  | `/api/jobs/{id}`                   |         | supprime un dépôt et ses fichiers (409 en traitement ou publié) |
 | POST    | `/api/jobs/{id}/engraving`         |         | regrave avec d'autres réglages (202, voir ci-dessous) |
 | POST    | `/api/jobs/{id}/publication`       |         | publie la partie au catalogue                |
 | POST    | `/api/public/jobs`                 | public  | essai sans compte (multipart) → `{token}`, 201 |
 | GET     | `/api/public/jobs/{token}`         | public  | état de l'essai et `expiresAt`               |
-| GET     | `/api/public/jobs/{token}/pdf`, `…/musicxml` | public | fichiers de l'essai, jusqu'à `expiresAt` |
+| GET     | `/api/public/jobs/{token}/pdf`, `…/musicxml`, `…/original/{page}` | public | fichiers de l'essai, jusqu'à `expiresAt` |
 | POST    | `/api/public/jobs/{token}/engraving` | public | regrave l'essai (202)                       |
 | GET     | `/api/pieces?q=`, `/api/pieces/{id}` |       | morceaux et leurs parties                    |
 | GET     | `/api/parts/{id}/pdf`, `…/musicxml` |        | fichiers d'une partie publiée                |

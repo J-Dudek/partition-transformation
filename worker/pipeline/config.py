@@ -90,6 +90,10 @@ class PipelineConfig:
     audiveris_command: tuple[str, ...] = ("audiveris",)
     omr_timeout_s: float = 600.0
 
+    # Original montré à côté de la gravure (page de relecture)
+    original_preview_width_px: int = 1400
+    original_jpeg_quality: int = 80
+
     # Découpage d'un fichier en parties (étape `split`)
     heading_size_ratio: float = 0.8
     """Un texte de la page est un titre de partie s'il est presque aussi grand que le plus grand
@@ -118,6 +122,8 @@ class PipelineConfig:
                 <= self.omr_max_interline_px
             ),
             "taille d'image Audiveris positive": self.omr_max_pixels > 0,
+            "largeur de l'aperçu de l'original positive": self.original_preview_width_px > 0,
+            "qualité JPEG de l'original entre 1 et 100": 1 <= self.original_jpeg_quality <= 100,
             "écart minimal entre parties positif": self.section_min_gap_interlines > 0,
             "écart entre parties supérieur à l'écart ordinaire": self.section_gap_ratio > 1,
             "taille relative des titres entre 0 et 1": 0 < self.heading_size_ratio <= 1,

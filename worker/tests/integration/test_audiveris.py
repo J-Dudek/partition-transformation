@@ -115,3 +115,4 @@ def test_un_jeu_de_parties_a_decouper_donne_une_partie_par_pupitre(
     for part, original in zip(result.parts, originals.values(), strict=True):
         assert part.metadata.title == "BAD MARCH"
         assert _note_count(part.musicxml) == _note_count(original)
+        assert len(part.originals) == 1  # la demi-feuille de l'exemplaire retenu

@@ -172,6 +172,8 @@ class JobSubmissionTest extends ApiTest {
                 .isEqualTo(JobService.NOT_FOUND);
         assertThat(mvc.get().uri(ApiPaths.JOBS + "/" + id + "/pdf").cookie(paul))
                 .hasStatus(HttpStatus.NOT_FOUND);
+        assertThat(mvc.get().uri(ApiPaths.JOBS + "/" + id + "/original/1").cookie(paul))
+                .hasStatus(HttpStatus.NOT_FOUND);
     }
 
     @Test
@@ -222,6 +224,35 @@ class JobSubmissionTest extends ApiTest {
                 .hasStatusOk()
                 .hasContentType("application/vnd.recordare.musicxml+xml")
                 .hasBodyTextEqualTo(Fixtures.MUSICXML);
+    }
+
+    @Test
+    void chaque_page_de_l_original_s_affiche_a_cote_de_la_gravure() {
+        UUID id = submitted(lea, TRUMPET_2);
+        fixtures.succeed(id);
+
+        assertThat(mvc.get().uri(ApiPaths.JOBS + "/" + id).cookie(lea))
+                .bodyJson()
+                .extractingPath("$.result.originalPages")
+                .isEqualTo(Fixtures.ORIGINAL_PAGES);
+        MvcTestResult page = mvc.get()
+                .uri(ApiPaths.JOBS + "/" + id + "/original/2")
+                .cookie(lea)
+                .exchange();
+        assertThat(page).hasStatusOk().hasContentType(MediaType.IMAGE_JPEG);
+        assertThat(page.getResponse().getContentAsByteArray()).isEqualTo(Fixtures.originalPage(id, 2));
+        assertThat(ContentDisposition.parse(page.getResponse().getHeader(HttpHeaders.CONTENT_DISPOSITION))
+                        .getFilename())
+                .isEqualTo("Marche - Trompette Sib 2 (original 2).jpg");
+        for (int absent : new int[] {0, Fixtures.ORIGINAL_PAGES + 1}) {
+            assertThat(mvc.get()
+                            .uri(ApiPaths.JOBS + "/" + id + "/original/" + absent)
+                            .cookie(lea))
+                    .hasStatus(HttpStatus.NOT_FOUND)
+                    .bodyJson()
+                    .extractingPath("$.detail")
+                    .isEqualTo(JobService.ORIGINAL_NOT_FOUND);
+        }
     }
 
     @Test

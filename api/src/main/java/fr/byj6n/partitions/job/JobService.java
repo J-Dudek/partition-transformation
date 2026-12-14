@@ -43,6 +43,7 @@ public class JobService {
     static final String TRANSPOSITION_NEEDS_SOURCE = "Indiquez l'instrument de la partie déposée pour la transposer.";
     static final String NOT_TRANSPOSABLE = "%s : partie impossible à transposer.";
     public static final String NOT_READY = "Le traitement de cette partition n'est pas terminé.";
+    static final String ORIGINAL_NOT_FOUND = "Cette page de l'original n'existe pas.";
     static final String IN_PROGRESS =
             "Cette partition est en cours de traitement : elle pourra être supprimée une fois terminée.";
     static final String PUBLISHED =
@@ -138,6 +139,11 @@ public class JobService {
         return download(findTrial(token, part), kind);
     }
 
+    /** Page de l'original d'une partie d'un essai. */
+    public Download trialOriginal(String token, int part, int page) {
+        return original(findTrial(token, part), page);
+    }
+
     /** Efface les essais traités depuis plus longtemps que leur durée de conservation, avec leurs fichiers. */
     @Transactional
     public int purgeExpiredTrials() {
@@ -231,6 +237,21 @@ public class JobService {
     private Download download(ProcessingJob job, FileKind kind) {
         JobResult.Metadata metadata = result(job).metadata();
         return Download.of(storage.read(job.outputPath(kind)), kind, metadata.title(), metadata.partLabel());
+    }
+
+    /** Page de l'original d'où vient la partie, à comparer avec la gravure avant publication. */
+    public Download original(MemberIdentity actor, UUID id, int page) {
+        return original(findVisible(actor, id), page);
+    }
+
+    private Download original(ProcessingJob job, int page) {
+        JobResult result = result(job);
+        if (page < 1 || page > result.originalPages()) {
+            throw ApiException.notFound(ORIGINAL_NOT_FOUND);
+        }
+        JobResult.Metadata metadata = result.metadata();
+        return Download.originalPage(
+                storage.read(job.originalPath(page)), page, metadata.title(), metadata.partLabel());
     }
 
     /** Vérifie les réglages puis remet la partie en file : le worker est notifié. */

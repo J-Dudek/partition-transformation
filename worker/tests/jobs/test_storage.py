@@ -43,3 +43,5 @@ def test_les_resultats_sont_ranges_par_job() -> None:
     assert paths.pdf(Orientation.PORTRAIT) == f"{folder}/partie-portrait.pdf"
     assert paths.pdf(Orientation.LANDSCAPE) == f"{folder}/partie-landscape.pdf"
     assert paths.musicxml == f"{folder}/partie.musicxml"
+    # convention partagée avec l'API (ProcessingJob.originalPath)
+    assert paths.original(2) == f"{folder}/original-2.jpg"

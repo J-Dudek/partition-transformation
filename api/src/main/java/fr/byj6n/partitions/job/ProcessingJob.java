@@ -194,6 +194,12 @@ public class ProcessingJob extends AssignedIdEntity {
         return "results/" + getId();
     }
 
+    /** Chemin sur le volume d'une page de l'original, à partir de 1. */
+    String originalPath(int page) {
+        // convention du worker : ResultPaths.original dans worker/jobs/storage.py
+        return resultFolder() + "/original-" + page + ".jpg";
+    }
+
     /** Chemin sur le volume d'un fichier produit par le worker. */
     public String outputPath(FileKind kind) {
         String path = switch (kind) {

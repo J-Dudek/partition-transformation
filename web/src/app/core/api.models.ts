@@ -124,6 +124,8 @@ export interface JobResult {
   engravings: Record<Orientation, Engraving>;
   transposition: string | null;
   skippedPages: number[];
+  /** Pages de l'original d'où vient la partie, à comparer avec la gravure ; 0 si aucune. */
+  originalPages: number;
 }
 
 /** Partie tirée d'un fichier déposé : un fichier qui en enchaîne plusieurs est découpé. */

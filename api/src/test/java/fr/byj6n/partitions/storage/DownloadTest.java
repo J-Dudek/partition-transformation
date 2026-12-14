@@ -27,6 +27,14 @@ class DownloadTest {
     }
 
     @Test
+    void une_page_de_l_original_est_une_image_numerotee() {
+        Download page = Download.originalPage(CONTENT, 2, "Marche", "Cor Fa 1");
+
+        assertThat(page.filename()).isEqualTo("Marche - Cor Fa 1 (original 2).jpg");
+        assertThat(page.toResponse().getHeaders().getContentType()).isEqualTo(MediaType.IMAGE_JPEG);
+    }
+
+    @Test
     void les_caracteres_interdits_dans_un_nom_de_fichier_sont_remplaces() {
         assertThat(Download.of(CONTENT, FileKind.PORTRAIT_PDF, "Été/Hiver: \"live\"?", "Tuba\t1")
                         .filename())

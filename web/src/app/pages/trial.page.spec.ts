@@ -18,6 +18,7 @@ describe('TrialPage', () => {
       pdfUrl: (orientation: string) =>
         `/api/public/jobs/${token}/pdf?orientation=${orientation}&part=${part}`,
       musicXmlUrl: `/api/public/jobs/${token}/musicxml?part=${part}`,
+      originalUrl: (page: number) => `/api/public/jobs/${token}/original/${page}?part=${part}`,
       musicXml: () => Promise.resolve('<score-partwise/>'),
     }),
   };

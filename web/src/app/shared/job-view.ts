@@ -184,62 +184,95 @@ const VIEWS: readonly { value: View; label: string }[] = [
                   }
                 </div>
 
-                @if (shownPdf(); as orientation) {
-                  @if (pdfInline) {
-                    <object
-                      class="pdf"
-                      [class.pdf--landscape]="orientation === 'landscape'"
-                      type="application/pdf"
-                      [data]="pdfResources()[orientation]"
-                      [attr.aria-label]="
-                        'PDF ' + orientationLabel(orientation) + ' de ' + result.metadata.partLabel
-                      "
-                    >
-                      <a
-                        class="j6n-btn j6n-btn--secondary"
-                        [href]="files().pdfUrl(orientation)"
-                        target="_blank"
-                        >Ouvrir le PDF</a
-                      >
-                    </object>
-                  } @else {
-                    <div class="pdf-card j6n-card">
-                      <svg viewBox="0 0 48 64" width="48" height="64" aria-hidden="true">
-                        <path
-                          d="M4 2h28l12 12v46a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="2.5"
-                        />
-                        <path
-                          d="M12 26h24M12 34h24M12 42h24M12 50h16"
-                          stroke="currentColor"
-                          stroke-width="2.5"
-                        />
-                      </svg>
-                      <p>
-                        {{ result.metadata.partLabel }} ·
-                        {{ pagesLabel(result.engravings[orientation].pageCount) }} A5
-                        {{ orientationLabel(orientation) }}
+                @if (result.originalPages) {
+                  <label class="j6n-toggle">
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      [checked]="showOriginal()"
+                      (change)="compare($event)"
+                    />
+                    <span class="j6n-toggle__track" aria-hidden="true"></span>
+                    Original à côté
+                  </label>
+                }
+
+                <div class="compare" [class.compare--split]="showOriginal()">
+                  <div class="j6n-stack j6n-gap-3">
+                    @if (shownPdf(); as orientation) {
+                      @if (pdfInline) {
+                        <object
+                          class="pdf"
+                          [class.pdf--landscape]="orientation === 'landscape'"
+                          type="application/pdf"
+                          [data]="pdfResources()[orientation]"
+                          [attr.aria-label]="
+                            'PDF ' +
+                            orientationLabel(orientation) +
+                            ' de ' +
+                            result.metadata.partLabel
+                          "
+                        >
+                          <a
+                            class="j6n-btn j6n-btn--secondary"
+                            [href]="files().pdfUrl(orientation)"
+                            target="_blank"
+                            >Ouvrir le PDF</a
+                          >
+                        </object>
+                      } @else {
+                        <div class="pdf-card j6n-card">
+                          <svg viewBox="0 0 48 64" width="48" height="64" aria-hidden="true">
+                            <path
+                              d="M4 2h28l12 12v46a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="2.5"
+                            />
+                            <path
+                              d="M12 26h24M12 34h24M12 42h24M12 50h16"
+                              stroke="currentColor"
+                              stroke-width="2.5"
+                            />
+                          </svg>
+                          <p>
+                            {{ result.metadata.partLabel }} ·
+                            {{ pagesLabel(result.engravings[orientation].pageCount) }} A5
+                            {{ orientationLabel(orientation) }}
+                          </p>
+                          <a
+                            class="j6n-btn j6n-btn--block"
+                            [href]="files().pdfUrl(orientation)"
+                            target="_blank"
+                            >Ouvrir le PDF</a
+                          >
+                        </div>
+                      }
+                    } @else {
+                      <p class="j6n-muted">
+                        @if (flagged().length) {
+                          Mesures signalées en rouge : {{ flagged().join(', ') }}
+                        } @else {
+                          Aucune mesure signalée par le contrôle.
+                        }
                       </p>
-                      <a
-                        class="j6n-btn j6n-btn--block"
-                        [href]="files().pdfUrl(orientation)"
-                        target="_blank"
-                        >Ouvrir le PDF</a
-                      >
+                      <app-score-preview [musicXml]="musicXml()" [flagged]="flagged()" />
+                    }
+                  </div>
+                  @if (showOriginal() && result.originalPages) {
+                    <div class="originals" role="group" aria-label="Original déposé">
+                      @for (page of pages(result.originalPages); track page) {
+                        <a [href]="files().originalUrl(page)" target="_blank">
+                          <img
+                            [src]="files().originalUrl(page)"
+                            [alt]="'Original, page ' + page"
+                            loading="lazy"
+                          />
+                        </a>
+                      }
                     </div>
                   }
-                } @else {
-                  <p class="j6n-muted">
-                    @if (flagged().length) {
-                      Mesures signalées en rouge : {{ flagged().join(', ') }}
-                    } @else {
-                      Aucune mesure signalée par le contrôle.
-                    }
-                  </p>
-                  <app-score-preview [musicXml]="musicXml()" [flagged]="flagged()" />
-                }
+                </div>
               }
             </div>
           </div>
@@ -256,7 +289,8 @@ const VIEWS: readonly { value: View; label: string }[] = [
             } @else if (job().status === 'PENDING') {
               En file d’attente : le traitement démarre dès que le serveur est libre.
             } @else {
-              Reconnaissance des notes et gravure en A5… comptez une dizaine de secondes par page.
+              Reconnaissance des notes et gravure en A5… En fonction de la complexité de la
+              partition cela peut prendre du temps...
             }
           </p>
         </div>
@@ -327,6 +361,30 @@ const VIEWS: readonly { value: View; label: string }[] = [
         gap: var(--j6n-space-1);
       }
     }
+    .compare {
+      display: grid;
+      gap: var(--j6n-space-4);
+      align-items: start;
+    }
+    @media (min-width: 48rem) {
+      .compare--split {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+    .originals {
+      display: grid;
+      gap: var(--j6n-space-3);
+      max-height: calc(100dvh - 10rem);
+      overflow-y: auto;
+    }
+    .originals img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border: 1px solid var(--j6n-border);
+      border-radius: var(--j6n-radius-md);
+      background: #fff;
+    }
     .pdf {
       display: block;
       width: 100%;
@@ -371,6 +429,8 @@ export class JobView {
   protected readonly musicXml = signal<string | null>(null);
   protected readonly view = signal<View>('portrait');
   protected readonly editing = signal(false);
+  /** Pages de l'original montrées à côté de la gravure (ou dessous sur un petit écran). */
+  protected readonly showOriginal = signal(false);
   protected readonly views = VIEWS;
   protected readonly orientations = ORIENTATIONS;
   protected readonly orientationLabel = orientationLabel;
@@ -399,6 +459,15 @@ export class JobView {
 
   protected staff(mm: number): string {
     return mm.toFixed(1).replace('.', ',');
+  }
+
+  protected compare(event: Event): void {
+    this.showOriginal.set((event.target as HTMLInputElement).checked);
+  }
+
+  /** Numéros des pages, de 1 à `count`. */
+  protected pages(count: number): number[] {
+    return Array.from({ length: count }, (_, index) => index + 1);
   }
 
   protected skipped(pages: number[]): string {

@@ -83,4 +83,10 @@ class JobController {
     ResponseEntity<Resource> musicxml(@CurrentMember MemberIdentity me, @PathVariable UUID id) {
         return jobs.download(me, id, FileKind.MUSICXML).toResponse();
     }
+
+    /** Page de l'original (à partir de 1), montrée à côté de la gravure. */
+    @GetMapping(ApiPaths.JOBS + "/{id}/original/{page}")
+    ResponseEntity<Resource> original(@CurrentMember MemberIdentity me, @PathVariable UUID id, @PathVariable int page) {
+        return jobs.original(me, id, page).toResponse();
+    }
 }

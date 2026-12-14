@@ -144,5 +144,6 @@ describe('JobsService', () => {
     expect(files.pdfUrl('portrait')).toBe('/api/jobs/job-1/pdf?orientation=portrait');
     expect(files.pdfUrl('landscape')).toBe('/api/jobs/job-1/pdf?orientation=landscape');
     expect(files.musicXmlUrl).toBe('/api/jobs/job-1/musicxml');
+    expect(files.originalUrl(2)).toBe('/api/jobs/job-1/original/2');
   });
 });

@@ -17,7 +17,9 @@ from tests.builders import (
     StaffSpec,
     build_part_set_xml,
     build_score_xml,
+    decode_image,
     encode_image,
+    encode_tiff,
     staff_image,
 )
 from tests.pdf import read_pages
@@ -222,6 +224,44 @@ def test_le_mieux_reconnu_des_exemplaires_d_une_partie_est_garde(
         "Clarinette Sib 2",
     ]
     assert [part.issues for part in result.parts] == [(), ()]
+
+
+def _width(jpeg: bytes) -> int:
+    return decode_image(jpeg).shape[1]
+
+
+def test_chaque_partie_garde_les_pages_originales_de_l_exemplaire_retenu(
+    tmp_path: Path, config: PipelineConfig
+) -> None:
+    widths = (1000, 1100, 1200)  # pour reconnaître chaque page
+    scan = encode_tiff([staff_image(StaffSpec(width=width)) for width in widths])
+    recognized = build_part_set_xml(
+        [
+            _part_start("Clarinet 1", broken_measures=[1, 2, 3]),
+            _part_start("Clarinet 1"),  # exemplaire retenu
+            _part_start("Clarinet 2"),
+        ]
+    )
+    request = ProcessRequest(data=scan)
+
+    result = process(request, workdir=tmp_path, runner=FakeAudiveris(recognized), config=config)
+
+    assert [[_width(page) for page in part.originals] for part in result.parts] == [
+        [1100],
+        [1200],
+    ]
+
+
+def test_sans_une_page_reconnue_par_image_les_originaux_ne_sont_pas_gardes(
+    tmp_path: Path, config: PipelineConfig
+) -> None:
+    # Audiveris a rendu deux pages pour une seule image : impossible de les apparier
+    recognized = build_part_set_xml([_part_start("Clarinet 1"), _part_start("Clarinet 2")])
+    request = ProcessRequest(data=_photo(StaffSpec()))
+
+    result = process(request, workdir=tmp_path, runner=FakeAudiveris(recognized), config=config)
+
+    assert [part.originals for part in result.parts] == [(), ()]
 
 
 def test_le_pupitre_saisi_ne_vaut_que_pour_une_partie_seule(

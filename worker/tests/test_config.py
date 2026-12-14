@@ -81,6 +81,9 @@ def test_la_configuration_est_immuable() -> None:
         {"heading_similarity": 1.5},
         {"min_lyrics_ratio": -0.1},
         {"min_lyrics_ratio": 1.5},
+        {"original_preview_width_px": 0},
+        {"original_jpeg_quality": 0},
+        {"original_jpeg_quality": 101},
         # musique possible en vertical, mais pas en horizontal (page trop basse)
         {"page": PageFormat("étroit", 100.0, 200.0), "header_height_mm": 90.0},
     ],

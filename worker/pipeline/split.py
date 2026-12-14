@@ -49,6 +49,9 @@ class Excerpt:
     """Un exemplaire d'une partie : ses documents MusicXML, un par mouvement Audiveris touché."""
 
     movements: tuple[str, ...]
+    sheets: tuple[int, ...]
+    """Rangs de ses pages parmi toutes celles reconnues, à partir de 0 : ceux des images
+    envoyées à Audiveris quand il en a rendu une page chacune."""
 
 
 @dataclass(frozen=True)
@@ -59,6 +62,8 @@ class DetectedPart:
 
 @dataclass(frozen=True)
 class _Sheet:
+    index: int
+    """Rang parmi toutes les pages reconnues, à partir de 0."""
     movement: int
     page: int
     """Page dans le document de son mouvement, à partir de 1."""
@@ -84,28 +89,37 @@ class _Part:
 def split(
     movements: Sequence[str], *, config: PipelineConfig = DEFAULT_CONFIG
 ) -> tuple[DetectedPart, ...]:
-    whole = (DetectedPart((Excerpt(tuple(movements)),)),)
     try:
         roots = [ElementTree.fromstring(document) for document in movements]
-    except ElementTree.ParseError:
-        return whole  # `validate` signalera le document illisible
-    sheets = [sheet for movement, root in enumerate(roots) for sheet in _sheets(movement, root)]
+    except ElementTree.ParseError:  # `validate` signalera le document illisible
+        return (DetectedPart((Excerpt(tuple(movements), ()),)),)
+    sheets: list[_Sheet] = []
+    for movement, root in enumerate(roots):
+        sheets += _sheets(movement, root, first=len(sheets))
     parts = _parts(sheets, config)
     if len(parts) <= 1 and all(len(part.copies) == 1 for part in parts):
-        return whole
+        whole = Excerpt(tuple(movements), tuple(sheet.index for sheet in sheets))
+        return (DetectedPart((whole,)),)
     return tuple(
         DetectedPart(tuple(_excerpt(roots, pages) for pages in part.copies)) for part in parts
     )
 
 
-def _sheets(movement: int, root: ElementTree.Element) -> list[_Sheet]:
-    """Pages du document : les mesures de chacune commencent par un saut de page."""
+def _sheets(movement: int, root: ElementTree.Element, *, first: int) -> list[_Sheet]:
+    """Pages du document, numérotées à partir de `first` : les mesures de chacune commencent
+    par un saut de page."""
     first_part = root.find("part")
     measures = first_part.findall("measure") if first_part is not None else []
     starts = [index for index, measure in enumerate(measures) if index == 0 or _new_page(measure)]
     credits = read_credits(root)
     return [
-        _Sheet(movement, page, range(begin, end), tuple(c for c in credits if c.page == page))
+        _Sheet(
+            first + page - 1,
+            movement,
+            page,
+            range(begin, end),
+            tuple(credit for credit in credits if credit.page == page),
+        )
         for page, (begin, end) in enumerate(itertools.pairwise([*starts, len(measures)]), start=1)
     ]
 
@@ -165,7 +179,10 @@ def _new_page(measure: ElementTree.Element) -> bool:
 
 def _excerpt(roots: Sequence[ElementTree.Element], sheets: Sequence[_Sheet]) -> Excerpt:
     by_movement = itertools.groupby(sheets, key=lambda sheet: sheet.movement)
-    return Excerpt(tuple(_extract(roots[movement], list(pages)) for movement, pages in by_movement))
+    return Excerpt(
+        tuple(_extract(roots[movement], list(pages)) for movement, pages in by_movement),
+        tuple(sheet.index for sheet in sheets),
+    )
 
 
 def _extract(root: ElementTree.Element, sheets: Sequence[_Sheet]) -> str:

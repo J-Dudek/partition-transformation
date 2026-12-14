@@ -46,6 +46,7 @@ describe('PublicJobsService', () => {
     const files = service.files('jeton', 1);
     expect(files.pdfUrl('landscape')).toBe('/api/public/jobs/jeton/pdf?orientation=landscape');
     expect(files.musicXmlUrl).toBe('/api/public/jobs/jeton/musicxml');
+    expect(files.originalUrl(1)).toBe('/api/public/jobs/jeton/original/1');
     const xml = files.musicXml();
     http.expectOne('/api/public/jobs/jeton/musicxml').flush('<score-partwise/>');
     expect(await xml).toBe('<score-partwise/>');
@@ -64,5 +65,6 @@ describe('PublicJobsService', () => {
     const files = service.files('jeton', 2);
     expect(files.pdfUrl('portrait')).toBe('/api/public/jobs/jeton/pdf?orientation=portrait&part=2');
     expect(files.musicXmlUrl).toBe('/api/public/jobs/jeton/musicxml?part=2');
+    expect(files.originalUrl(1)).toBe('/api/public/jobs/jeton/original/1?part=2');
   });
 });
