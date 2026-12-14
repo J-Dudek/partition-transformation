@@ -62,6 +62,9 @@ public class ProcessingJob extends AssignedIdEntity {
     /** Membre qui a déposé, ou rien pour un essai public. */
     private @Nullable UUID submittedBy;
 
+    /** Le membre qui dépose veut un courriel à la fin du traitement (V9__courriel_de_fin_de_traitement.sql). */
+    private boolean notifyByEmail;
+
     /** Empreinte du jeton secret d'un essai public ; rien pour le dépôt d'un membre. */
     private byte @Nullable [] publicTokenHash;
 
@@ -94,6 +97,7 @@ public class ProcessingJob extends AssignedIdEntity {
             @Nullable String originalFilename,
             JobRequest request,
             @Nullable UUID submittedBy,
+            boolean notifyByEmail,
             byte @Nullable [] publicTokenHash,
             Instant createdAt) {
         super(id);
@@ -110,19 +114,21 @@ public class ProcessingJob extends AssignedIdEntity {
         this.targetInstrument = request.targetInstrument();
         this.octaveShift = request.octaveShift();
         this.submittedBy = submittedBy;
+        this.notifyByEmail = notifyByEmail;
         this.publicTokenHash = publicTokenHash;
         this.createdAt = createdAt;
     }
 
-    /** Dépôt d'un membre. */
+    /** Dépôt d'un membre, qui peut demander un courriel à la fin du traitement. */
     static ProcessingJob submitted(
             UUID id,
             String sourcePath,
             @Nullable String originalFilename,
             JobRequest request,
             UUID member,
+            boolean notifyByEmail,
             Instant at) {
-        return new ProcessingJob(id, sourcePath, originalFilename, request, member, null, at);
+        return new ProcessingJob(id, sourcePath, originalFilename, request, member, notifyByEmail, null, at);
     }
 
     /** Essai sans compte, retrouvé par l'empreinte de son jeton secret. */
@@ -133,7 +139,7 @@ public class ProcessingJob extends AssignedIdEntity {
             JobRequest request,
             byte[] tokenHash,
             Instant at) {
-        return new ProcessingJob(id, sourcePath, originalFilename, request, null, tokenHash.clone(), at);
+        return new ProcessingJob(id, sourcePath, originalFilename, request, null, false, tokenHash.clone(), at);
     }
 
     public JobStatus getStatus() {
@@ -166,6 +172,10 @@ public class ProcessingJob extends AssignedIdEntity {
     }
 
     /** Essai sans compte : hors de portée des membres et du catalogue. */
+    public boolean isNotifyByEmail() {
+        return notifyByEmail;
+    }
+
     public boolean isTrial() {
         return submittedBy == null;
     }

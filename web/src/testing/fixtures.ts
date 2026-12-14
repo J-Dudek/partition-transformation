@@ -83,6 +83,7 @@ export function job(overrides: Partial<Job> = {}): Job {
     createdAt: '2026-12-11T20:00:00Z',
     finishedAt: null,
     partId: null,
+    notifyByEmail: false,
     partNumber: 1,
     fileParts: [filePart()],
     ...overrides,

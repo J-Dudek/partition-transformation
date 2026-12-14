@@ -24,6 +24,8 @@ les publier toutes d'un coup, télécharger leurs PDF en une archive ZIP ou supp
 entier.
 La page de relecture compare en plein écran la gravure et l'original (redressé, découpé à la
 partie), côte à côte ; Échap ou « Quitter » ramène à la page.
+Le membre qui dépose peut demander un courriel à la fin du traitement : il ferme la page et
+revient par le lien quand la partition est prête (ou que le traitement a échoué).
 
 ## Architecture
 
@@ -93,7 +95,7 @@ le fichier et génère `DB_PASSWORD` s'ils manquent. Le reste est propre au post
 | Service   | Adresse                     | Rôle                                                         |
 | --------- | --------------------------- | ------------------------------------------------------------ |
 | interface | http://localhost:8088       | connexion avec `ADMIN_EMAIL`                                 |
-| Mailpit   | http://localhost:8025       | e-mails capturés (liens de connexion, invitations)           |
+| Mailpit   | http://localhost:8025       | e-mails capturés (connexion, invitations, fins de traitement) |
 | API       | http://localhost:8080       | pour `cd web && npm start` : interface rechargée à chaud sur :4200 |
 | base      | localhost:5432              | base et utilisateur `partitions`, mot de passe `DB_PASSWORD` |
 
@@ -202,7 +204,7 @@ Audiveris occupe à lui seul les deux cœurs du DS220+.
 **Plus tard**
 
 - Notifications en direct (`LISTEN processing_job_done` → SSE) au lieu du rafraîchissement
-  toutes les 3 s ; e-mail au déposant quand sa partie est prête.
+  toutes les 3 s.
 - Regravure sans reconnaissance : corriger titre / instrument / pupitre d'une partie publiée en
   relançant seulement `metadata` → `render_pdf` sur le MusicXML existant.
 - Réimport d'un MusicXML corrigé dans MuseScore (l'API n'accepte aujourd'hui que PDF et images).

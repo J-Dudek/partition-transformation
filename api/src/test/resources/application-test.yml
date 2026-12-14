@@ -3,6 +3,7 @@ app:
   storage-root: target/test-storage   # vidé avant chaque test, supprimé par mvn clean
   mail:
     async: false              # envoi direct : les tests lisent les e-mails aussitôt
+    finished-jobs-every: PT1000H  # les tests annoncent eux-mêmes les traitements terminés
 server:
   servlet:
     session:

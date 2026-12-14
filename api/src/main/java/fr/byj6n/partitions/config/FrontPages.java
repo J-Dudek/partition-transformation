@@ -9,5 +9,8 @@ public final class FrontPages {
     /** Reçoit le lien d'invitation ({@code ?token=…}). */
     public static final String INVITATION = "/invitation";
 
+    /** Page d'un dépôt : {@code /depots/{id}}. */
+    public static final String DEPOSITS = "/depots/";
+
     private FrontPages() {}
 }

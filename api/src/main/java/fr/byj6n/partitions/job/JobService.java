@@ -96,8 +96,14 @@ public class JobService {
         ProcessingJob job = accept(
                 file,
                 form,
-                (id, source, filename, request) ->
-                        ProcessingJob.submitted(id, source, filename, request, actor.id(), clock.instant()));
+                (id, source, filename, request) -> ProcessingJob.submitted(
+                        id,
+                        source,
+                        filename,
+                        request,
+                        actor.id(),
+                        Boolean.TRUE.equals(form.notifyByEmail()),
+                        clock.instant()));
         return toDto(job, Map.of(), List.of(job));
     }
 
@@ -430,6 +436,7 @@ public class JobService {
                 job.getId(),
                 job.getStatus(),
                 job.isReengraving(),
+                job.isNotifyByEmail(),
                 job.getOriginalFilename(),
                 job.getRequest(),
                 readResult(job),

@@ -34,6 +34,23 @@ interface ProcessingJobRepository extends JpaRepository<ProcessingJob, UUID> {
 
     Optional<ProcessingJob> findByPublicTokenHash(byte[] publicTokenHash);
 
+    /**
+     * Traitements terminés dont le membre attend un e-mail, verrouillés jusqu'à la fin de la
+     * transaction : deux instances de l'API ne préviennent pas deux fois.
+     */
+    @Query(value = """
+                    SELECT id FROM processing_job
+                     WHERE notify_by_email AND notified_at IS NULL AND status IN ('SUCCEEDED', 'FAILED')
+                     ORDER BY finished_at
+                     LIMIT :limit
+                       FOR UPDATE SKIP LOCKED
+                    """, nativeQuery = true)
+    List<UUID> lockFinishedToNotify(int limit);
+
+    @Modifying
+    @Query(value = "UPDATE processing_job SET notified_at = now() WHERE id IN (:ids)", nativeQuery = true)
+    void markNotified(Collection<UUID> ids);
+
     /** Essais publics terminés (réussis ou échoués) avant {@code limit}. */
     List<ProcessingJob> findBySubmittedByIsNullAndFinishedAtBefore(Instant limit);
 

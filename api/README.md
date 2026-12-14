@@ -84,7 +84,10 @@ dans l'en-tête `X-XSRF-TOKEN`, ce que fait Angular de lui-même.
 
 Champs du dépôt : `title`, `composer`, `arranger`, `instrument` et `targetInstrument` (clés de
 `/api/instruments`), `pupitre` (1 à 9), `octaveShift` (−2 à 2). Tous sont facultatifs : le
-worker lit ce qui manque dans la partition.
+worker lit ce qui manque dans la partition. `notifyByEmail` (`true`, membres seulement) demande un
+e-mail à la fin du traitement : l'API cherche les traitements terminés toutes les 15 s
+(`app.mail.finished-jobs-every`) et annonce chacun une fois, avec les parties tirées du fichier
+ou le message d'échec.
 
 ### Regravure
 

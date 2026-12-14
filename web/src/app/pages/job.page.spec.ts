@@ -58,6 +58,14 @@ describe('JobPage', () => {
     service.deleteFile.mockReset().mockResolvedValue(null);
   });
 
+  it('rappelle pendant l’attente que le courriel demandé préviendra de la fin', async () => {
+    service.get.mockResolvedValue(job({ status: 'RUNNING', notifyByEmail: true }));
+    const { element } = await open();
+    expect(element.textContent).toContain(
+      'Vous recevrez un courriel à la fin du traitement : vous pouvez fermer cette page.',
+    );
+  });
+
   it("suit le traitement jusqu'au résultat", async () => {
     service.get
       .mockResolvedValueOnce(job({ status: 'PENDING' }))
@@ -68,6 +76,7 @@ describe('JobPage', () => {
     const { fixture, element } = await open();
     expect(element.textContent).toContain('En file d’attente');
     expect(element.querySelector('app-notes-loader')).not.toBeNull();
+    expect(element.textContent).not.toContain('Vous recevrez un courriel');
 
     await vi.waitFor(async () => {
       await fixture.whenStable();

@@ -253,6 +253,11 @@ import { NotesLoader } from './notes-loader';
               partition cela peut prendre du temps...
             }
           </p>
+          @if (notifyByEmail() && !job().reengraving) {
+            <p class="j6n-hint">
+              Vous recevrez un courriel à la fin du traitement : vous pouvez fermer cette page.
+            </p>
+          }
         </div>
       }
     }
@@ -438,6 +443,8 @@ export class JobView {
   readonly retryLink = input.required<string>();
   /** La mise en page peut encore être réglée (pas une fois la partie publiée). */
   readonly editable = input(false);
+  /** Le membre a demandé un courriel à la fin du traitement. */
+  readonly notifyByEmail = input(false);
   /** Regravure demandée avec ces réglages ; la page l'envoie puis suit le dépôt. */
   readonly engrave = output<EngravingRequest>();
 

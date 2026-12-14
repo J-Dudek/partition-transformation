@@ -77,6 +77,7 @@ type StepState = 'done' | 'current' | 'failed' | 'todo';
           [job]="job"
           [files]="files()"
           [editable]="!job.partId"
+          [notifyByEmail]="job.notifyByEmail"
           retryLink="/depots/nouveau"
           (engrave)="engrave($event)"
         >

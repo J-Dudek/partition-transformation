@@ -198,6 +198,13 @@ const OCTAVES = [
           </details>
         </div>
 
+        @if (!trial()) {
+          <label class="j6n-check">
+            <input type="checkbox" name="notifyByEmail" [(ngModel)]="notifyByEmail" />
+            Me prévenir par courriel quand c’est prêt
+          </label>
+        }
+
         <button
           type="submit"
           class="j6n-btn j6n-btn--lg j6n-btn--block"
@@ -249,6 +256,7 @@ export class SubmitPage implements OnInit {
   protected arranger = '';
   protected pupitre: number | null = null;
   protected octaveShift = 0;
+  protected notifyByEmail = true;
 
   async ngOnInit(): Promise<void> {
     try {
@@ -297,6 +305,7 @@ export class SubmitPage implements OnInit {
       pupitre: this.pupitre,
       targetInstrument: target,
       octaveShift: this.octaveShift || null,
+      notifyByEmail: this.trial() ? null : this.notifyByEmail,
     };
     try {
       await this.router.navigate(

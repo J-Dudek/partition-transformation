@@ -31,6 +31,11 @@ public class MemberService {
         return members.findByEmailAndActiveTrue(email).map(MemberIdentity::from);
     }
 
+    /** Membre encore actif, pour lui écrire. */
+    public Optional<MemberIdentity> findActive(UUID id) {
+        return members.findById(id).filter(Member::isActive).map(MemberIdentity::from);
+    }
+
     public boolean exists(String email) {
         return members.existsByEmail(email);
     }

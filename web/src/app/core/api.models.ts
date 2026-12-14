@@ -156,6 +156,8 @@ export interface JobState {
 
 export interface Job extends JobState {
   id: string;
+  /** Le membre recevra un courriel à la fin du traitement. */
+  notifyByEmail: boolean;
   /** Partie du catalogue issue de ce traitement, une fois publiée. */
   partId: string | null;
   fileParts: JobFilePart[];
@@ -191,6 +193,8 @@ export interface SubmitJobFields {
   pupitre?: number | null;
   targetInstrument?: string | null;
   octaveShift?: number | null;
+  /** Courriel au membre à la fin du traitement (sans effet pour un essai sans compte). */
+  notifyByEmail?: boolean | null;
 }
 
 export interface PieceSummary {
