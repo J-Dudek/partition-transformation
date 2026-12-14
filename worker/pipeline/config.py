@@ -75,12 +75,27 @@ class PipelineConfig:
     max_pages: int = 20
     max_image_pixels: int = 80_000_000
 
+    # Parties imprimées l'une sous l'autre sur une même page (deux A5 sur un A4) : la page est
+    # coupée entre deux portées bien plus éloignées que les autres (en-tête de la partie suivante)
+    section_min_gap_interlines: float = 20.0
+    section_gap_ratio: float = 2.5
+    """Écart minimal entre deux parties, rapporté à l'écart médian entre les portées."""
+
     # Reconnaissance (Audiveris)
     omr_min_interline_px: int = 16
     omr_target_interline_px: int = 22
     omr_max_interline_px: int = 40
+    omr_max_pixels: int = 20_000_000
+    """Au-delà, Audiveris écarte la page (« Too large image »)."""
     audiveris_command: tuple[str, ...] = ("audiveris",)
     omr_timeout_s: float = 600.0
+
+    # Découpage d'un fichier en parties (étape `split`)
+    heading_size_ratio: float = 0.8
+    """Un texte de la page est un titre de partie s'il est presque aussi grand que le plus grand
+    titre du fichier."""
+    heading_similarity: float = 0.85
+    """Deux titres lus par l'OCR sont le même au-delà de cette ressemblance (0 à 1)."""
 
     # Contrôle
     max_invalid_measure_ratio: float = 0.25
@@ -99,6 +114,11 @@ class PipelineConfig:
                 <= self.omr_target_interline_px
                 <= self.omr_max_interline_px
             ),
+            "taille d'image Audiveris positive": self.omr_max_pixels > 0,
+            "écart minimal entre parties positif": self.section_min_gap_interlines > 0,
+            "écart entre parties supérieur à l'écart ordinaire": self.section_gap_ratio > 1,
+            "taille relative des titres entre 0 et 1": 0 < self.heading_size_ratio <= 1,
+            "ressemblance des titres entre 0 et 1": 0 < self.heading_similarity <= 1,
             "en-tête de hauteur positive": self.header_height_mm >= 0,
             "précision de mise en page positive": self.layout_precision_mm > 0,
             "hauteurs de portée manuelles positives et ordonnées": (

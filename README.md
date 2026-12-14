@@ -13,8 +13,11 @@ le résultat se télécharge par un lien secret pendant 24 h, puis il est effac�
 au catalogue.
 
 ```
- photo / PDF ──► ingest ► preprocess ► omr (Audiveris) ► validate ► metadata ► transpose ► layout (Verovio) ► render_pdf ──► PDF A5 vertical + horizontal
+ photo / PDF ──► ingest ► preprocess ► omr (Audiveris) ► split ► validate ► metadata ► transpose ► layout (Verovio) ► render_pdf ──► PDF A5 vertical + horizontal
 ```
+
+Un fichier qui enchaîne plusieurs parties (une par instrument ou pupitre, éventuellement
+imprimées deux fois par feuille) est découpé : chaque partie devient un dépôt à part.
 
 ## Architecture
 

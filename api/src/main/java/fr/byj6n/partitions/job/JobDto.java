@@ -1,6 +1,7 @@
 package fr.byj6n.partitions.job;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -8,6 +9,8 @@ import org.jspecify.annotations.Nullable;
  * @param reengraving regravure demandée et pas encore terminée : {@code result} décrit la précédente
  * @param errorMessage message destiné au musicien quand le traitement, ou la dernière regravure, a échoué
  * @param partId partie du catalogue issue de ce traitement, une fois publiée
+ * @param partNumber rang de la partie dans le fichier déposé, à partir de 1
+ * @param fileParts parties tirées du même fichier, celle-ci comprise, dans leur ordre
  */
 public record JobDto(
         UUID id,
@@ -19,4 +22,10 @@ public record JobDto(
         @Nullable String errorMessage,
         Instant createdAt,
         @Nullable Instant finishedAt,
-        @Nullable UUID partId) {}
+        @Nullable UUID partId,
+        int partNumber,
+        List<FilePart> fileParts) {
+
+    /** @param label libellé de la partie, une fois reconnue */
+    public record FilePart(UUID id, int number, @Nullable String label) {}
+}

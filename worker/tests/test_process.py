@@ -8,11 +8,18 @@ from pipeline.config import Orientation, PipelineConfig
 from pipeline.errors import MetadataError, PreprocessError, TransposeError
 from pipeline.layout import LayoutSettings, layout
 from pipeline.metadata import MetadataOverrides
-from pipeline.musicxml import parse_score, text_expressions
+from pipeline.musicxml import measures_in, parse_score, text_expressions
 from pipeline.omr import CommandResult
 from pipeline.process import ProcessRequest, engrave, process
 from pipeline.render_pdf import PageHeader, render_pdf
-from tests.builders import StaffSpec, build_score_xml, encode_image, staff_image
+from tests.builders import (
+    SheetSpec,
+    StaffSpec,
+    build_part_set_xml,
+    build_score_xml,
+    encode_image,
+    staff_image,
+)
 from tests.pdf import read_pages
 
 
@@ -44,7 +51,8 @@ def test_une_photo_devient_une_partie_a5_avec_en_tete_dans_chaque_sens(
 
     result = process(request, workdir=tmp_path, runner=FakeAudiveris(recognized), config=config)
 
-    engraving = result.engraving(orientation)
+    (part,) = result.parts
+    engraving = part.engraving(orientation)
     assert engraving.orientation is orientation
     pages = read_pages(engraving.pdf)
     assert len(pages) == engraving.page_count >= 1
@@ -54,9 +62,9 @@ def test_une_photo_devient_une_partie_a5_avec_en_tete_dans_chaque_sens(
     text = pages[0].text
     assert "Marche de test" in text
     assert "Trompette Sib 1" in text
-    assert result.metadata.part_label == "Trompette Sib 1"
+    assert part.metadata.part_label == "Trompette Sib 1"
     assert engraving.staff_height_mm >= config.min_staff_height_mm
-    assert not result.needs_review
+    assert not part.needs_review
     assert result.skipped_pages == ()
 
 
@@ -72,20 +80,22 @@ def test_un_pdf_de_l_application_redepose_garde_son_titre(
     recognized = build_score_xml(measures=8, title=None, words={1: "Marche de la Fanfare"})
     request = ProcessRequest(data=printed.data, filename="scan.pdf")
 
-    result = process(request, workdir=tmp_path, runner=FakeAudiveris(recognized), config=config)
+    (part,) = process(
+        request, workdir=tmp_path, runner=FakeAudiveris(recognized), config=config
+    ).parts
 
-    assert result.metadata.title == "Marche de la Fanfare"
-    assert text_expressions(parse_score(result.musicxml)) == []
+    assert part.metadata.title == "Marche de la Fanfare"
+    assert text_expressions(parse_score(part.musicxml)) == []
 
 
 def test_la_partie_est_gravee_en_vertical_puis_en_horizontal(
     tmp_path: Path, config: PipelineConfig
 ) -> None:
     request = ProcessRequest(data=_photo(StaffSpec()), filename="p.jpg")
-    result = process(
+    (part,) = process(
         request, workdir=tmp_path, runner=FakeAudiveris(build_score_xml()), config=config
-    )
-    assert [engraving.orientation for engraving in result.engravings] == list(Orientation)
+    ).parts
+    assert [engraving.orientation for engraving in part.engravings] == list(Orientation)
 
 
 def test_la_partie_peut_etre_transposee_pour_un_autre_instrument(
@@ -96,12 +106,14 @@ def test_la_partie_peut_etre_transposee_pour_un_autre_instrument(
         data=_photo(StaffSpec()), overrides=MetadataOverrides(pupitre=2), target="saxophone-alto"
     )
 
-    result = process(request, workdir=tmp_path, runner=FakeAudiveris(recognized), config=config)
+    (part,) = process(
+        request, workdir=tmp_path, runner=FakeAudiveris(recognized), config=config
+    ).parts
 
-    assert result.metadata.part_label == "Saxophone alto Mib 2"
-    assert result.transposition == "P5"
-    assert "<fifths>3</fifths>" in result.musicxml
-    text = read_pages(result.engraving(Orientation.LANDSCAPE).pdf)[0].text
+    assert part.metadata.part_label == "Saxophone alto Mib 2"
+    assert part.transposition == "P5"
+    assert "<fifths>3</fifths>" in part.musicxml
+    text = read_pages(part.engraving(Orientation.LANDSCAPE).pdf)[0].text
     assert "Saxophone alto Mib 2" in text
 
 
@@ -120,10 +132,12 @@ def test_les_anomalies_de_reconnaissance_sont_remontees(
     recognized = build_score_xml(measures=8, broken_measures=[2, 3, 4, 5, 6])
     request = ProcessRequest(data=_photo(StaffSpec()))
 
-    result = process(request, workdir=tmp_path, runner=FakeAudiveris(recognized), config=config)
+    (part,) = process(
+        request, workdir=tmp_path, runner=FakeAudiveris(recognized), config=config
+    ).parts
 
-    assert result.needs_review
-    assert any(issue.code == "duree-mesure" for issue in result.issues)
+    assert part.needs_review
+    assert any(issue.code == "duree-mesure" for issue in part.issues)
 
 
 def test_une_image_sans_portee_n_appelle_pas_audiveris(
@@ -146,10 +160,88 @@ def test_la_gravure_automatique_est_celle_d_un_premier_traitement(
     tmp_path: Path, config: PipelineConfig
 ) -> None:
     request = ProcessRequest(data=_photo(StaffSpec()), filename="p.jpg")
-    result = process(
+    (part,) = process(
         request, workdir=tmp_path, runner=FakeAudiveris(build_score_xml()), config=config
+    ).parts
+    assert all(engraving.layout == LayoutSettings() for engraving in part.engravings)
+
+
+TITLE = "BAD MARCH"
+
+
+def _part_start(label: str, *, measures: int = 4, broken_measures: Sequence[int] = ()) -> SheetSpec:
+    """Première page d'une partie : titre du morceau et nom de la partie."""
+    return SheetSpec(title=TITLE, label=label, measures=measures, broken_measures=broken_measures)
+
+
+def test_un_fichier_de_plusieurs_parties_donne_une_partie_par_pupitre(
+    tmp_path: Path, config: PipelineConfig
+) -> None:
+    recognized = build_part_set_xml(
+        [
+            _part_start("Clarinet 1", measures=6),
+            SheetSpec(label="Clarinet 1 - 2", measures=4),
+            _part_start("Clarinet 2", measures=5),
+        ]
     )
-    assert all(engraving.layout == LayoutSettings() for engraving in result.engravings)
+    request = ProcessRequest(data=_photo(StaffSpec()), filename="bad march.pdf")
+
+    result = process(request, workdir=tmp_path, runner=FakeAudiveris(recognized), config=config)
+
+    assert [part.metadata.part_label for part in result.parts] == [
+        "Clarinette Sib 1",
+        "Clarinette Sib 2",
+    ]
+    assert [len(measures_in(parse_score(part.musicxml).parts[0])) for part in result.parts] == [
+        10,
+        5,
+    ]
+    for part in result.parts:
+        assert part.metadata.title == TITLE
+        text = read_pages(part.engraving(Orientation.PORTRAIT).pdf)[0].text
+        assert part.metadata.part_label in text
+
+
+def test_le_mieux_reconnu_des_exemplaires_d_une_partie_est_garde(
+    tmp_path: Path, config: PipelineConfig
+) -> None:
+    recognized = build_part_set_xml(
+        [
+            _part_start("Clarinet 1", broken_measures=[1, 2, 3]),
+            _part_start("Clarinet 1"),
+            _part_start("Clarinet 2"),
+            _part_start("Clarinet 2", broken_measures=[2]),
+        ]
+    )
+    request = ProcessRequest(data=_photo(StaffSpec()))
+
+    result = process(request, workdir=tmp_path, runner=FakeAudiveris(recognized), config=config)
+
+    assert [part.metadata.part_label for part in result.parts] == [
+        "Clarinette Sib 1",
+        "Clarinette Sib 2",
+    ]
+    assert [part.issues for part in result.parts] == [(), ()]
+
+
+def test_le_pupitre_saisi_ne_vaut_que_pour_une_partie_seule(
+    tmp_path: Path, config: PipelineConfig
+) -> None:
+    recognized = build_part_set_xml([_part_start("Clarinet 1"), _part_start("Clarinet 2")])
+    request = ProcessRequest(
+        data=_photo(StaffSpec()),
+        overrides=MetadataOverrides(title="Bad Romance", instrument="clarinette-sib", pupitre=3),
+        target="saxophone-alto",
+    )
+
+    result = process(request, workdir=tmp_path, runner=FakeAudiveris(recognized), config=config)
+
+    assert [part.metadata.part_label for part in result.parts] == [
+        "Saxophone alto Mib 1",
+        "Saxophone alto Mib 2",
+    ]
+    assert all(part.metadata.title == "Bad Romance" for part in result.parts)
+    assert all(part.transposition is not None for part in result.parts)
 
 
 def test_une_partie_reconnue_se_regrave_avec_les_reglages_de_chaque_sens(

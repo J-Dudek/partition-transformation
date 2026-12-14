@@ -6,30 +6,57 @@ portant les migrations Flyway de l'API, puis le supprime.
 
 import threading
 import time
+import uuid
 from datetime import timedelta
 
 import pytest
 from psycopg.conninfo import make_conninfo
 
-from jobs.model import EngraveJob, EngravingSuccess, Job, JobSuccess, QueuedJob
+from jobs.model import (
+    EngraveJob,
+    EngravingSuccess,
+    Job,
+    JobSuccess,
+    PartOutput,
+    QueuedJob,
+    part_job_id,
+)
 from jobs.postgres import INTERRUPTED, PostgresJobQueue
 from jobs.queue import QueueUnavailableError
 from pipeline.config import Orientation
 from pipeline.layout import LayoutSettings
 from pipeline.render_pdf import PageHeader
-from tests.integration.support import TEST_DATABASE_URL, InsertJob, JobRow
+from tests.integration.support import TEST_DATABASE_URL, Database, InsertJob, JobRow
 
 pytestmark = pytest.mark.integration
 
 LEASE_S = 900.0
-SUCCESS = JobSuccess(
-    {
-        Orientation.PORTRAIT: "results/x/partie-portrait.pdf",
-        Orientation.LANDSCAPE: "results/x/partie-landscape.pdf",
-    },
-    "results/x/partie.musicxml",
-    {"needs_review": False},
-)
+
+
+def _output(job_id: uuid.UUID, label: str = "Trompette Sib 2") -> PartOutput:
+    folder = f"results/{job_id}"
+    return PartOutput(
+        job_id,
+        {
+            Orientation.PORTRAIT: f"{folder}/partie-portrait.pdf",
+            Orientation.LANDSCAPE: f"{folder}/partie-landscape.pdf",
+        },
+        f"{folder}/partie.musicxml",
+        {"needs_review": False, "metadata": {"part_label": label}},
+    )
+
+
+def _success(job_id: uuid.UUID, *labels: str) -> JobSuccess:
+    """Une partie par libellé : la première dans le job, les suivantes dans leurs propres jobs."""
+    return JobSuccess(
+        tuple(
+            _output(part_job_id(job_id, number), label)
+            for number, label in enumerate(labels or ("Trompette Sib 2",), start=1)
+        )
+    )
+
+
+SUCCESS = _success(uuid.UUID(int=0))
 
 
 LAYOUT = {"portrait": {"staff_height_mm": 7.2, "system_spacing": None, "measures_per_system": 4}}
@@ -107,17 +134,77 @@ def test_un_succes_range_les_resultats(
     queue: PostgresJobQueue, insert_job: InsertJob, job_row: JobRow
 ) -> None:
     job_id = insert_job()
+    success = _success(job_id)
 
-    assert queue.succeed(_claim(queue), "nas-1", SUCCESS)
+    assert queue.succeed(_claim(queue), "nas-1", success)
 
-    row = job_row(job_id)
+    row, (part,) = job_row(job_id), success.parts
     assert row["status"] == "SUCCEEDED"
-    assert row["portrait_pdf_path"] == SUCCESS.pdf_paths[Orientation.PORTRAIT]
-    assert row["landscape_pdf_path"] == SUCCESS.pdf_paths[Orientation.LANDSCAPE]
-    assert row["musicxml_path"] == SUCCESS.musicxml_path
-    assert row["result"] == SUCCESS.result
+    assert row["part_number"] == 1
+    assert row["portrait_pdf_path"] == part.pdf_paths[Orientation.PORTRAIT]
+    assert row["landscape_pdf_path"] == part.pdf_paths[Orientation.LANDSCAPE]
+    assert row["musicxml_path"] == part.musicxml_path
+    assert row["result"] == part.result
     assert row["finished_at"] is not None
     assert row["locked_by"] is None
+
+
+@pytest.mark.parametrize("trial", [False, True])
+def test_chaque_partie_suivante_devient_un_traitement_reussi_du_meme_fichier(
+    queue: PostgresJobQueue, insert_job: InsertJob, job_row: JobRow, trial: bool
+) -> None:
+    job_id = insert_job(trial=trial)
+    success = _success(job_id, "Clarinette Sib 1", "Clarinette Sib 2", "Trompette Sib 1")
+
+    assert queue.succeed(_claim(queue), "nas-1", success)
+
+    first = job_row(job_id)
+    for number, part in enumerate(success.parts[1:], start=2):
+        row = job_row(part.job_id)
+        assert (row["status"], row["kind"], row["part_number"]) == ("SUCCEEDED", "PROCESS", number)
+        for column in (
+            "source_path",
+            "original_filename",
+            "title",
+            "instrument",
+            "pupitre",
+            "target_instrument",
+            "octave_shift",
+            "submitted_by",
+            "created_at",
+            "finished_at",
+        ):
+            assert row[column] == first[column], column
+        assert row["public_token_hash"] is None  # un essai s'ouvre par le jeton de la 1re partie
+        assert row["portrait_pdf_path"] == part.pdf_paths[Orientation.PORTRAIT]
+        assert row["landscape_pdf_path"] == part.pdf_paths[Orientation.LANDSCAPE]
+        assert row["musicxml_path"] == part.musicxml_path
+        assert row["result"] == part.result
+
+
+def test_un_bail_perdu_n_ajoute_aucune_partie(
+    queue: PostgresJobQueue, insert_job: InsertJob, db: Database
+) -> None:
+    job_id = insert_job()
+    success = _success(job_id, "Clarinette Sib 1", "Clarinette Sib 2")
+
+    assert not queue.succeed(_claim(queue), "nas-2", success)
+
+    second = success.parts[1].job_id
+    assert db.execute("SELECT 1 FROM processing_job WHERE id = %s", (second,)).fetchone() is None
+
+
+def test_un_fichier_retraite_met_a_jour_ses_parties_suivantes(
+    queue: PostgresJobQueue, insert_job: InsertJob, job_row: JobRow, db: Database
+) -> None:
+    job_id = insert_job()
+    assert queue.succeed(_claim(queue), "nas-1", _success(job_id, "Clarinette Sib 1", "Ancien"))
+    db.execute("UPDATE processing_job SET status = 'PENDING' WHERE id = %s", (job_id,))
+    success = _success(job_id, "Clarinette Sib 1", "Clarinette Sib 2")
+
+    assert queue.succeed(_claim(queue), "nas-1", success)
+
+    assert job_row(success.parts[1].job_id)["result"] == success.parts[1].result
 
 
 def test_un_worker_qui_a_perdu_son_bail_n_ecrase_rien(

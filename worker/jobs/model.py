@@ -1,13 +1,13 @@
 """Jobs de traitement tels que la file les décrit, et résultats tels que l'API les lit."""
 
 import uuid
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from pipeline.config import Orientation
 from pipeline.layout import LayoutSettings
 from pipeline.metadata import MetadataOverrides
-from pipeline.process import Engraving, ProcessRequest, ProcessResult
+from pipeline.process import Engraving, PartResult, ProcessRequest
 from pipeline.render_pdf import PageHeader
 
 type Json = dict[str, Json] | list[Json] | str | int | float | bool | None
@@ -52,10 +52,26 @@ type QueuedJob = Job | EngraveJob
 
 
 @dataclass(frozen=True)
-class JobSuccess:
+class PartOutput:
+    """Une partie rangée sur le volume, et la description de son résultat pour l'API."""
+
+    job_id: uuid.UUID
     pdf_paths: Mapping[Orientation, str]
     musicxml_path: str
     result: JsonObject
+
+
+@dataclass(frozen=True)
+class JobSuccess:
+    parts: tuple[PartOutput, ...]
+    """Parties du fichier, dans son ordre : la première dans le job lui-même, chacune des
+    suivantes dans un nouveau job réussi, du même fichier déposé (voir `part_job_id`)."""
+
+
+def part_job_id(job_id: uuid.UUID, number: int) -> uuid.UUID:
+    """Job de la partie `number` (à partir de 1) du fichier déposé pour `job_id` : ce job pour
+    la première, un identifiant tiré de lui pour les suivantes, le même à chaque tentative."""
+    return job_id if number == 1 else uuid.uuid5(job_id, f"partie-{number}")
 
 
 @dataclass(frozen=True)
@@ -66,8 +82,9 @@ class EngravingSuccess:
     engravings: JsonObject
 
 
-def describe_result(result: ProcessResult) -> JsonObject:
-    metadata = result.metadata
+def describe_result(part: PartResult, *, skipped_pages: Sequence[int]) -> JsonObject:
+    """Résultat d'une partie, tel que l'API le lit (`contracts/job-result.example.json`)."""
+    metadata = part.metadata
     return {
         "metadata": {
             "title": metadata.title,
@@ -86,12 +103,12 @@ def describe_result(result: ProcessResult) -> JsonObject:
                 "measure": issue.measure,
                 "part": issue.part,
             }
-            for issue in result.issues
+            for issue in part.issues
         ],
-        "needs_review": result.needs_review,
-        "engravings": describe_engravings(result.engravings),
-        "transposition": result.transposition,
-        "skipped_pages": list(result.skipped_pages),
+        "needs_review": part.needs_review,
+        "engravings": describe_engravings(part.engravings),
+        "transposition": part.transposition,
+        "skipped_pages": list(skipped_pages),
     }
 
 

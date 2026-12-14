@@ -225,6 +225,58 @@ describe('JobPage', () => {
     expect(element.textContent).not.toContain('Ajuster la mise en page');
   });
 
+  it('mène aux autres parties découpées dans le même fichier', async () => {
+    service.get.mockResolvedValue(
+      job({
+        status: 'SUCCEEDED',
+        result: result(),
+        fileParts: [
+          { id: 'job-1', number: 1, label: 'Clarinette Sib 1' },
+          { id: 'job-2', number: 2, label: 'Clarinette Sib 2' },
+        ],
+      }),
+    );
+    const { element } = await open();
+
+    const links = [...element.querySelectorAll('nav[aria-label="Parties du fichier déposé"] a')];
+    expect(links.map((link) => [link.textContent?.trim(), link.getAttribute('href')])).toEqual([
+      ['Clarinette Sib 1', '/depots/job-1'],
+      ['Clarinette Sib 2', '/depots/job-2'],
+    ]);
+    expect(links.map((link) => link.getAttribute('aria-current'))).toEqual(['page', null]);
+  });
+
+  it('ne montre pas de parties pour un fichier qui n’en contenait qu’une', async () => {
+    service.get.mockResolvedValue(job({ status: 'SUCCEEDED', result: result() }));
+    const { element } = await open();
+    expect(element.querySelector('nav[aria-label="Parties du fichier déposé"]')).toBeNull();
+  });
+
+  it('recharge tout quand une autre partie du fichier s’ouvre dans la page', async () => {
+    service.get.mockImplementation((id: string) =>
+      Promise.resolve(
+        job({
+          id,
+          status: 'SUCCEEDED',
+          result: result({ needsReview: true }),
+          partNumber: id === 'job-1' ? 1 : 2,
+        }),
+      ),
+    );
+    const { fixture, element } = await open();
+    const review = () => element.querySelector<HTMLInputElement>('input[name="checked"]')!;
+    review().click();
+    await fixture.whenStable();
+    expect(review().checked).toBe(true);
+
+    fixture.componentRef.setInput('id', 'job-2');
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(service.get).toHaveBeenLastCalledWith('job-2');
+      expect(review().checked).toBe(false); // chaque partie se relit à part
+    });
+  });
+
   it('charge le MusicXML pour l’aperçu des notes', async () => {
     service.get.mockResolvedValue(job({ status: 'SUCCEEDED', result: result() }));
     const { fixture, element } = await open();

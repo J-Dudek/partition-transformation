@@ -73,6 +73,12 @@ def test_la_configuration_est_immuable() -> None:
         {"manual_min_staff_height_mm": 9.0, "manual_max_staff_height_mm": 8.0},
         {"default_system_spacing": 30, "max_system_spacing": 24},
         {"max_measures_per_system": 0},
+        {"omr_max_pixels": 0},
+        {"section_min_gap_interlines": 0.0},
+        {"section_gap_ratio": 1.0},
+        {"heading_size_ratio": 0.0},
+        {"heading_size_ratio": 1.5},
+        {"heading_similarity": 1.5},
         # musique possible en vertical, mais pas en horizontal (page trop basse)
         {"page": PageFormat("étroit", 100.0, 200.0), "header_height_mm": 90.0},
     ],

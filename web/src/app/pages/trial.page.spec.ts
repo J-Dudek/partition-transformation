@@ -14,9 +14,10 @@ describe('TrialPage', () => {
   const service = {
     get: vi.fn(),
     engrave: vi.fn(),
-    files: (token: string) => ({
-      pdfUrl: (orientation: string) => `/api/public/jobs/${token}/pdf?orientation=${orientation}`,
-      musicXmlUrl: `/api/public/jobs/${token}/musicxml`,
+    files: (token: string, part: number) => ({
+      pdfUrl: (orientation: string) =>
+        `/api/public/jobs/${token}/pdf?orientation=${orientation}&part=${part}`,
+      musicXmlUrl: `/api/public/jobs/${token}/musicxml?part=${part}`,
       musicXml: () => Promise.resolve('<score-partwise/>'),
     }),
   };
@@ -65,7 +66,7 @@ describe('TrialPage', () => {
 
     await vi.waitFor(async () => {
       await fixture.whenStable();
-      expect(service.engrave).toHaveBeenCalledWith('jeton', {
+      expect(service.engrave).toHaveBeenCalledWith('jeton', 1, {
         portrait: AUTOMATIC_LAYOUT,
         landscape: AUTOMATIC_LAYOUT,
       });
@@ -92,7 +93,7 @@ describe('TrialPage', () => {
       }),
     );
     const { fixture, element } = await open();
-    expect(service.get).toHaveBeenCalledWith('jeton');
+    expect(service.get).toHaveBeenCalledWith('jeton', 1);
     expect(element.textContent).toContain('En file d’attente');
 
     await vi.waitFor(async () => {
@@ -104,11 +105,46 @@ describe('TrialPage', () => {
       link.getAttribute('href'),
     );
     expect(downloads).toEqual([
-      '/api/public/jobs/jeton/pdf?orientation=portrait',
-      '/api/public/jobs/jeton/pdf?orientation=landscape',
-      '/api/public/jobs/jeton/musicxml',
+      '/api/public/jobs/jeton/pdf?orientation=portrait&part=1',
+      '/api/public/jobs/jeton/pdf?orientation=landscape&part=1',
+      '/api/public/jobs/jeton/musicxml?part=1',
     ]);
     expect(element.textContent).not.toContain('Publier');
+  });
+
+  it('ouvre chaque partie découpée dans le fichier par le même lien', async () => {
+    service.get.mockImplementation((_token: string, part: number) =>
+      Promise.resolve(
+        publicJob({
+          status: 'SUCCEEDED',
+          result: result(),
+          partNumber: part,
+          fileParts: [
+            { number: 1, label: 'Clarinette Sib 1' },
+            { number: 2, label: 'Clarinette Sib 2' },
+          ],
+        }),
+      ),
+    );
+    const { fixture, element } = await open();
+
+    const links = () => [
+      ...element.querySelectorAll('nav[aria-label="Parties du fichier déposé"] a'),
+    ];
+    expect(links().map((link) => link.getAttribute('href'))).toEqual([
+      '/essai/jeton',
+      '/essai/jeton?partie=2',
+    ]);
+
+    fixture.componentRef.setInput('partie', '2'); // comme le routeur, depuis l'adresse
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(service.get).toHaveBeenLastCalledWith('jeton', 2);
+      expect(links().map((link) => link.getAttribute('aria-current'))).toEqual([null, 'page']);
+    });
+    expect(element.querySelector('a[download]')?.getAttribute('href')).toBe(
+      '/api/public/jobs/jeton/pdf?orientation=portrait&part=2',
+    );
   });
 
   it('copie le lien, seul moyen de revenir à l’essai', async () => {

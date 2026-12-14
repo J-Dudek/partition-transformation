@@ -3,6 +3,7 @@ import { Issue } from './api.models';
 import {
   dateLabel,
   durationLabel,
+  filePartLabel,
   flaggedMeasures,
   jobTitle,
   orientationLabel,
@@ -37,6 +38,11 @@ describe('libellés courts', () => {
     expect(pupitreLabel(1)).toBe('1re');
     expect(pupitreLabel(2)).toBe('2e');
     expect(pupitreLabel(null)).toBe('');
+  });
+
+  it('parties d’un fichier : leur libellé, ou leur rang tant qu’elles ne sont pas reconnues', () => {
+    expect(filePartLabel({ number: 2, label: 'Clarinette Sib 2' })).toBe('Clarinette Sib 2');
+    expect(filePartLabel({ number: 2, label: null })).toBe('Partie 2');
   });
 
   it('rôles', () => {

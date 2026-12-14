@@ -1,13 +1,21 @@
 import dataclasses
 import logging
 import threading
+import uuid
 from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
 
-from jobs.model import EngravingSuccess, JobSuccess, describe_engravings, describe_result
+from jobs.model import (
+    EngravingSuccess,
+    JobSuccess,
+    PartOutput,
+    describe_engravings,
+    describe_result,
+    part_job_id,
+)
 from jobs.queue import JobQueue, QueueUnavailableError
 from jobs.runner import INTERNAL_ERROR, MISSING_MUSICXML, MISSING_UPLOAD, Runner, serve
 from jobs.storage import Storage, StorageError, result_paths
@@ -15,11 +23,11 @@ from pipeline.config import Orientation
 from pipeline.errors import LayoutError, OmrError
 from pipeline.layout import LayoutSettings
 from pipeline.metadata import ScoreMetadata
-from pipeline.process import Engraving, ProcessRequest, ProcessResult
+from pipeline.process import Engraving, PartResult, ProcessRequest, ProcessResult
 from pipeline.render_pdf import PageHeader
 from tests.jobs.fakes import FakeQueue, make_engrave_job, make_job
 
-RESULT = ProcessResult(
+PART = PartResult(
     engravings=(
         Engraving(Orientation.PORTRAIT, b"%PDF-1.7 vertical", 1, 9.0),
         Engraving(Orientation.LANDSCAPE, b"%PDF-1.7 horizontal", 1, 8.5),
@@ -29,8 +37,17 @@ RESULT = ProcessResult(
     issues=(),
     needs_review=False,
     transposition=None,
-    skipped_pages=(),
 )
+SECOND_PART = dataclasses.replace(
+    PART,
+    engravings=(
+        Engraving(Orientation.PORTRAIT, b"%PDF-1.7 vertical 2", 1, 9.0),
+        Engraving(Orientation.LANDSCAPE, b"%PDF-1.7 horizontal 2", 1, 8.5),
+    ),
+    musicxml="<score-partwise version='2'/>",
+    metadata=ScoreMetadata("Marche", None, None, None, None, 3),
+)
+RESULT = ProcessResult(parts=(PART,), skipped_pages=())
 
 
 class FakeProcessor:
@@ -87,19 +104,43 @@ def test_un_job_traite_range_les_deux_pdf_et_le_musicxml_sur_le_volume(storage: 
     assert request.filename == "marche.png"
     assert request.overrides.pupitre == 2
     paths = result_paths(job.id)
-    for engraving in RESULT.engravings:
+    for engraving in PART.engravings:
         assert storage.read(paths.pdf(engraving.orientation)) == engraving.pdf
-    assert storage.read(paths.musicxml) == RESULT.musicxml.encode()
+    assert storage.read(paths.musicxml) == PART.musicxml.encode()
     [(done, success)] = queue.successes
     assert done == job
-    assert isinstance(success, JobSuccess)
-    assert success.pdf_paths == {
-        Orientation.PORTRAIT: paths.pdf(Orientation.PORTRAIT),
-        Orientation.LANDSCAPE: paths.pdf(Orientation.LANDSCAPE),
-    }
-    assert success.musicxml_path == paths.musicxml
-    assert success.result == describe_result(RESULT)
+    assert success == JobSuccess((_output(job.id, PART),))
     assert not processor.workdirs[0].exists()  # dossier de travail nettoyé
+
+
+def _output(job_id: uuid.UUID, part: PartResult, skipped_pages: tuple[int, ...] = ()) -> PartOutput:
+    paths = result_paths(job_id)
+    return PartOutput(
+        job_id,
+        {orientation: paths.pdf(orientation) for orientation in Orientation},
+        paths.musicxml,
+        describe_result(part, skipped_pages=skipped_pages),
+    )
+
+
+def test_chaque_partie_suivante_du_fichier_est_rangee_pour_son_propre_job(
+    storage: Storage,
+) -> None:
+    job = make_job()
+    result = ProcessResult(parts=(PART, SECOND_PART), skipped_pages=(4,))
+    queue = FakeQueue(pending=[job])
+
+    _runner(queue, storage, FakeProcessor(result)).run_once()
+
+    second_id = part_job_id(job.id, 2)
+    paths = result_paths(second_id)
+    for engraving in SECOND_PART.engravings:
+        assert storage.read(paths.pdf(engraving.orientation)) == engraving.pdf
+    assert storage.read(paths.musicxml) == SECOND_PART.musicxml.encode()
+    [(_, success)] = queue.successes
+    assert success == JobSuccess(
+        (_output(job.id, PART, (4,)), _output(second_id, SECOND_PART, (4,)))
+    )
 
 
 def test_une_erreur_metier_echoue_sans_nouvelle_tentative(storage: Storage) -> None:

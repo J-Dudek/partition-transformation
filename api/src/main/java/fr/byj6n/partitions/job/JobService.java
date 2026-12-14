@@ -16,10 +16,13 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -89,7 +92,7 @@ public class JobService {
                 form,
                 (id, source, filename, request) ->
                         ProcessingJob.submitted(id, source, filename, request, actor.id(), clock.instant()));
-        return toDto(job, null);
+        return toDto(job, null, List.of(job));
     }
 
     /**
@@ -110,9 +113,12 @@ public class JobService {
         return new PublicJobCreated(token.value());
     }
 
-    /** Essai vu par son visiteur, jusqu'à son expiration. */
-    public PublicJobDto trial(String token) {
-        ProcessingJob job = findTrial(token);
+    /** Partie d'un essai vue par son visiteur, jusqu'à son expiration. */
+    public PublicJobDto trial(String token, int part) {
+        ProcessingJob job = findTrial(token, part);
+        List<PublicJobDto.FilePart> fileParts = fileParts(job).stream()
+                .map(sibling -> new PublicJobDto.FilePart(sibling.getPartNumber(), label(sibling)))
+                .toList();
         return new PublicJobDto(
                 job.getStatus(),
                 job.isReengraving(),
@@ -122,12 +128,14 @@ public class JobService {
                 job.getErrorMessage(),
                 job.getCreatedAt(),
                 job.getFinishedAt(),
-                expiry(job));
+                expiry(job),
+                job.getPartNumber(),
+                fileParts);
     }
 
-    /** Fichier produit par un essai. */
-    public Download trialDownload(String token, FileKind kind) {
-        return download(findTrial(token), kind);
+    /** Fichier produit pour une partie d'un essai. */
+    public Download trialDownload(String token, int part, FileKind kind) {
+        return download(findTrial(token, part), kind);
     }
 
     /** Efface les essais traités depuis plus longtemps que leur durée de conservation, avec leurs fichiers. */
@@ -143,15 +151,20 @@ public class JobService {
     }
 
     public List<JobDto> recent(MemberIdentity actor) {
-        List<ProcessingJob> recent = jobs.findBySubmittedByOrderByCreatedAtDesc(actor.id(), Limit.of(RECENT_JOBS));
-        Map<UUID, UUID> parts = publications.partIdsByJob(
+        List<ProcessingJob> recent =
+                jobs.findBySubmittedByOrderByCreatedAtDescPartNumberAsc(actor.id(), Limit.of(RECENT_JOBS));
+        Map<UUID, UUID> published = publications.partIdsByJob(
                 recent.stream().map(ProcessingJob::getId).toList());
-        return recent.stream().map(job -> toDto(job, parts.get(job.getId()))).toList();
+        Map<String, List<ProcessingJob>> files = partsByFile(recent);
+        return recent.stream()
+                .map(job ->
+                        toDto(job, published.get(job.getId()), files.getOrDefault(job.getSourcePath(), List.of(job))))
+                .toList();
     }
 
     public JobDto get(MemberIdentity actor, UUID id) {
         ProcessingJob job = findVisible(actor, id);
-        return toDto(job, publications.partIdsByJob(List.of(id)).get(id));
+        return toDto(job, publications.partIdsByJob(List.of(id)).get(id), fileParts(job));
     }
 
     /**
@@ -203,11 +216,11 @@ public class JobService {
         return get(actor, id);
     }
 
-    /** Regrave un essai sans compte ; il expire toujours 24 h après son traitement. */
+    /** Regrave une partie d'un essai sans compte ; il expire toujours 24 h après son traitement. */
     @Transactional
-    public PublicJobDto engraveTrial(String token, EngravingRequest request) {
-        requestEngraving(findTrial(token).getId(), request);
-        return trial(token);
+    public PublicJobDto engraveTrial(String token, int part, EngravingRequest request) {
+        requestEngraving(findTrial(token, part).getId(), request);
+        return trial(token, part);
     }
 
     /** Fichier produit, pour l'aperçu avant publication. */
@@ -229,13 +242,19 @@ public class JobService {
         }
     }
 
-    /** Essai encore disponible : passé sa durée de conservation, il est introuvable même avant la purge. */
-    private ProcessingJob findTrial(String token) {
+    /**
+     * Partie d'un essai encore disponible : passé sa durée de conservation, il est introuvable même
+     * avant la purge. Le jeton désigne la première partie du fichier déposé, et ouvre les suivantes.
+     */
+    private ProcessingJob findTrial(String token, int part) {
         return jobs.findByPublicTokenHash(SecretToken.hash(token))
                 .filter(job -> {
                     Instant expiry = expiry(job);
                     return expiry == null || clock.instant().isBefore(expiry);
                 })
+                .flatMap(first -> part == first.getPartNumber()
+                        ? Optional.of(first)
+                        : jobs.findBySourcePathAndPartNumber(first.getSourcePath(), part))
                 .orElseThrow(() -> ApiException.notFound(PUBLIC_NOT_FOUND));
     }
 
@@ -272,15 +291,19 @@ public class JobService {
     }
 
     /**
-     * Supprime le traitement sauf s'il est en cours, puis ses dossiers une fois la transaction validée.
+     * Supprime le traitement sauf s'il est en cours, puis ses dossiers une fois la transaction validée :
+     * ses résultats, et le fichier déposé avec la dernière partie qui en est tirée.
      *
      * @return faux si le worker le traite
      */
     private boolean remove(ProcessingJob job) {
+        jobs.lockFile(job.getSourcePath());
         if (jobs.deleteUnlessRunning(job.getId()) == 0) {
             return false;
         }
-        List<String> folders = job.folders();
+        List<String> folders = jobs.existsBySourcePath(job.getSourcePath())
+                ? List.of(job.resultFolder())
+                : List.of(job.resultFolder(), job.sourceFolder());
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
@@ -306,7 +329,26 @@ public class JobService {
         return result == null ? null : worker.read(result, JobResult.class);
     }
 
-    private JobDto toDto(ProcessingJob job, @Nullable UUID partId) {
+    /** Parties tirées du même fichier que ce traitement, celui-ci compris, dans leur ordre. */
+    private List<ProcessingJob> fileParts(ProcessingJob job) {
+        return partsByFile(List.of(job)).getOrDefault(job.getSourcePath(), List.of(job));
+    }
+
+    /** Parties tirées des fichiers de ces traitements, dans leur ordre, par fichier déposé. */
+    private Map<String, List<ProcessingJob>> partsByFile(Collection<ProcessingJob> listed) {
+        List<String> files =
+                listed.stream().map(ProcessingJob::getSourcePath).distinct().toList();
+        return jobs.findBySourcePathInOrderByPartNumberAsc(files).stream()
+                .collect(Collectors.groupingBy(ProcessingJob::getSourcePath));
+    }
+
+    /** Libellé de la partie, une fois reconnue. */
+    private @Nullable String label(ProcessingJob job) {
+        JobResult result = readResult(job);
+        return result == null ? null : result.metadata().partLabel();
+    }
+
+    private JobDto toDto(ProcessingJob job, @Nullable UUID partId, List<ProcessingJob> fileParts) {
         return new JobDto(
                 job.getId(),
                 job.getStatus(),
@@ -317,7 +359,11 @@ public class JobService {
                 job.getErrorMessage(),
                 job.getCreatedAt(),
                 job.getFinishedAt(),
-                partId);
+                partId,
+                job.getPartNumber(),
+                fileParts.stream()
+                        .map(part -> new JobDto.FilePart(part.getId(), part.getPartNumber(), label(part)))
+                        .toList());
     }
 
     /**

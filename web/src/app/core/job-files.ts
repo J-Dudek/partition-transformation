@@ -10,10 +10,19 @@ export interface JobFiles {
   musicXml(): Promise<string>;
 }
 
-export function jobFiles(http: HttpClient, base: string): JobFiles {
-  const musicXmlUrl = `${base}/musicxml`;
+/** @param params ajoutés à chaque adresse (rang de la partie d'un essai) */
+export function jobFiles(
+  http: HttpClient,
+  base: string,
+  params: Record<string, string> = {},
+): JobFiles {
+  const url = (path: string, query: Record<string, string> = {}) => {
+    const search = new URLSearchParams({ ...query, ...params }).toString();
+    return search ? `${base}/${path}?${search}` : `${base}/${path}`;
+  };
+  const musicXmlUrl = url('musicxml');
   return {
-    pdfUrl: (orientation) => `${base}/pdf?orientation=${orientation}`,
+    pdfUrl: (orientation) => url('pdf', { orientation }),
     musicXmlUrl,
     musicXml: () => firstValueFrom(http.get(musicXmlUrl, { responseType: 'text' })),
   };

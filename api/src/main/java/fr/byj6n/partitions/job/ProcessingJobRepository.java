@@ -1,6 +1,7 @@
 package fr.byj6n.partitions.job;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -11,7 +12,25 @@ import org.springframework.data.jpa.repository.Query;
 
 interface ProcessingJobRepository extends JpaRepository<ProcessingJob, UUID> {
 
-    List<ProcessingJob> findBySubmittedByOrderByCreatedAtDesc(UUID submittedBy, Limit limit);
+    /** Traitements du plus récent au plus ancien, les parties d'un même fichier dans leur ordre. */
+    List<ProcessingJob> findBySubmittedByOrderByCreatedAtDescPartNumberAsc(UUID submittedBy, Limit limit);
+
+    /** Parties de ces fichiers déposés, chacune dans leur ordre. */
+    List<ProcessingJob> findBySourcePathInOrderByPartNumberAsc(Collection<String> sourcePaths);
+
+    Optional<ProcessingJob> findBySourcePathAndPartNumber(String sourcePath, int partNumber);
+
+    boolean existsBySourcePath(String sourcePath);
+
+    /**
+     * Verrouille les parties d'un fichier déposé jusqu'à la fin de la transaction : de deux
+     * suppressions simultanées de ses dernières parties, la seconde voit la première, et efface le
+     * fichier.
+     */
+    @Query(
+            value = "SELECT id FROM processing_job WHERE source_path = :sourcePath ORDER BY id FOR UPDATE",
+            nativeQuery = true)
+    List<UUID> lockFile(String sourcePath);
 
     Optional<ProcessingJob> findByPublicTokenHash(byte[] publicTokenHash);
 

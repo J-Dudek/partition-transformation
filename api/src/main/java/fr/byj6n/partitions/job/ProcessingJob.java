@@ -8,7 +8,6 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
 import org.hibernate.annotations.Immutable;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -16,7 +15,8 @@ import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Traitement d'un dépôt, par un membre ou lors d'un essai sans compte (V6__essai_public.sql). L'API
+ * Traitement d'un dépôt, par un membre ou lors d'un essai sans compte (V6__essai_public.sql), ou
+ * d'une partie d'un fichier qui en enchaîne plusieurs (V8__decoupage_en_parties.sql). L'API
  * ne fait qu'insérer la ligne, la remettre en file pour une regravure (V7__regravure.sql), ou la
  * supprimer ; le worker la réclame et la fait évoluer (voir V1__file_des_traitements.sql) : l'entité
  * est donc immuable et les colonnes du worker ne sont jamais écrites par l'API.
@@ -33,6 +33,13 @@ public class ProcessingJob extends AssignedIdEntity {
     private JobKind kind;
 
     private String sourcePath;
+
+    /**
+     * Rang de la partie dans le fichier déposé : le dépôt est la première, le worker range chacune
+     * des suivantes dans un nouveau traitement du même fichier.
+     */
+    @JdbcTypeCode(SqlTypes.SMALLINT)
+    private int partNumber;
 
     private @Nullable String originalFilename;
 
@@ -93,6 +100,7 @@ public class ProcessingJob extends AssignedIdEntity {
         this.status = JobStatus.PENDING;
         this.kind = JobKind.PROCESS;
         this.sourcePath = sourcePath;
+        this.partNumber = 1;
         this.originalFilename = originalFilename;
         this.title = request.title();
         this.composer = request.composer();
@@ -136,6 +144,14 @@ public class ProcessingJob extends AssignedIdEntity {
         return new JobRequest(title, composer, arranger, instrument, pupitre, targetInstrument, octaveShift);
     }
 
+    String getSourcePath() {
+        return sourcePath;
+    }
+
+    public int getPartNumber() {
+        return partNumber;
+    }
+
     public @Nullable String getOriginalFilename() {
         return originalFilename;
     }
@@ -167,10 +183,15 @@ public class ProcessingJob extends AssignedIdEntity {
         return "uploads/" + id;
     }
 
-    /** Dossiers du volume propres à ce traitement : le dépôt et ce que le worker en a tiré. */
-    List<String> folders() {
-        // dossier des résultats : convention du worker (result_paths dans worker/jobs/storage.py)
-        return List.of(uploadFolder(getId()), "results/" + getId());
+    /** Dossier du fichier déposé, partagé par toutes les parties qui en sont tirées. */
+    String sourceFolder() {
+        return sourcePath.substring(0, sourcePath.lastIndexOf('/'));
+    }
+
+    /** Dossier du volume où le worker range ce qu'il a tiré du traitement. */
+    String resultFolder() {
+        // convention du worker : result_paths dans worker/jobs/storage.py
+        return "results/" + getId();
     }
 
     /** Chemin sur le volume d'un fichier produit par le worker. */

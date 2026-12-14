@@ -126,6 +126,14 @@ export interface JobResult {
   skippedPages: number[];
 }
 
+/** Partie tirée d'un fichier déposé : un fichier qui en enchaîne plusieurs est découpé. */
+export interface FilePart {
+  /** Rang dans le fichier, à partir de 1. */
+  number: number;
+  /** Libellé de la partie, une fois reconnue. */
+  label: string | null;
+}
+
 /** Ce que montre un traitement, déposé par un membre ou lors d'un essai sans compte. */
 export interface JobState {
   status: JobStatus;
@@ -138,12 +146,22 @@ export interface JobState {
   errorMessage: string | null;
   createdAt: string;
   finishedAt: string | null;
+  /** Rang de la partie dans le fichier déposé, à partir de 1. */
+  partNumber: number;
+  /** Parties tirées du même fichier, celle-ci comprise, dans leur ordre. */
+  fileParts: FilePart[];
 }
 
 export interface Job extends JobState {
   id: string;
   /** Partie du catalogue issue de ce traitement, une fois publiée. */
   partId: string | null;
+  fileParts: JobFilePart[];
+}
+
+/** Partie du fichier, chacune étant un dépôt à part. */
+export interface JobFilePart extends FilePart {
+  id: string;
 }
 
 /** Essai sans compte, retrouvé par le jeton secret de son lien. */

@@ -1,18 +1,18 @@
-import { Component, computed, inject, input, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, input, numberAttribute, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { EngravingRequest, PublicJob } from '../core/api.models';
-import { isActive } from '../core/jobs.service';
+import { EngravingRequest } from '../core/api.models';
+import { trackJob } from '../core/job-tracker';
 import { dateLabel } from '../core/labels';
-import { createPoller } from '../core/poller';
 import { errorMessage } from '../core/problem';
-import { PublicJobsService, TRIAL_RETENTION } from '../core/public-jobs.service';
+import { FIRST_PART, PublicJobsService, TRIAL_RETENTION } from '../core/public-jobs.service';
+import { FileParts, FilePartLink } from '../shared/file-parts';
 import { JobHeading } from '../shared/job-heading';
 import { JobView } from '../shared/job-view';
 
 /** Suivi d'un essai sans compte par son lien secret, puis téléchargement jusqu'à son effacement. */
 @Component({
   selector: 'app-trial-page',
-  imports: [JobHeading, JobView, RouterLink],
+  imports: [FileParts, JobHeading, JobView, RouterLink],
   template: `
     <section class="j6n-container j6n-stack j6n-gap-5">
       @if (error()) {
@@ -24,6 +24,7 @@ import { JobView } from '../shared/job-view';
       @if (job(); as job) {
         <header class="j6n-stack j6n-gap-3">
           <app-job-heading [job]="job" />
+          <app-file-parts [parts]="fileParts()" [current]="job.partNumber" />
           <p class="j6n-muted">
             @if (job.expiresAt; as expiresAt) {
               Disponible jusqu’au {{ date(expiresAt) }}, puis effacé.
@@ -64,23 +65,32 @@ import { JobView } from '../shared/job-view';
     }
   `,
 })
-export class TrialPage implements OnInit {
+export class TrialPage {
   readonly token = input.required<string>();
+  /** Rang de la partie ouverte, lu dans l'adresse (`?partie=2`) : la première par défaut. */
+  readonly partie = input(FIRST_PART, {
+    transform: (value: unknown) => numberAttribute(value, FIRST_PART),
+  });
 
   private readonly service = inject(PublicJobsService);
 
-  protected readonly job = signal<PublicJob | null>(null);
-  protected readonly error = signal('');
+  private readonly opened = computed(() => ({ token: this.token(), part: this.partie() }));
+  private readonly tracked = trackJob(this.opened, ({ token, part }) =>
+    this.service.get(token, part),
+  );
+  protected readonly job = this.tracked.job;
+  protected readonly error = this.tracked.error;
   protected readonly copied = signal('');
-  protected readonly files = computed(() => this.service.files(this.token()));
+  protected readonly files = computed(() => this.service.files(this.token(), this.partie()));
+  protected readonly fileParts = computed(() =>
+    (this.job()?.fileParts ?? []).map((part): FilePartLink => ({
+      ...part,
+      commands: ['/essai', this.token()],
+      queryParams: { partie: part.number === FIRST_PART ? null : part.number },
+    })),
+  );
   protected readonly retention = TRIAL_RETENTION;
   protected readonly date = dateLabel;
-
-  private readonly poller = createPoller(() => this.refresh());
-
-  ngOnInit(): void {
-    void this.refresh().then((again) => again && this.poller.schedule());
-  }
 
   protected async copy(): Promise<void> {
     try {
@@ -95,23 +105,9 @@ export class TrialPage implements OnInit {
   protected async engrave(request: EngravingRequest): Promise<void> {
     this.error.set('');
     try {
-      this.job.set(await this.service.engrave(this.token(), request));
-      this.poller.schedule();
+      this.tracked.follow(await this.service.engrave(this.token(), this.partie(), request));
     } catch (error) {
       this.error.set(errorMessage(error));
-    }
-  }
-
-  /** @returns vrai tant que le traitement est en cours */
-  private async refresh(): Promise<boolean> {
-    try {
-      const job = await this.service.get(this.token());
-      this.job.set(job);
-      this.error.set('');
-      return isActive(job);
-    } catch (error) {
-      this.error.set(errorMessage(error));
-      return false;
     }
   }
 }

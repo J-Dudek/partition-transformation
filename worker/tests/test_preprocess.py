@@ -1,3 +1,5 @@
+import dataclasses
+
 import cv2
 import numpy as np
 import pytest
@@ -7,9 +9,11 @@ from pipeline.config import PipelineConfig
 from pipeline.errors import PreprocessError
 from pipeline.ingest import PageImage
 from pipeline.preprocess import (
+    PreprocessedPage,
     binarize,
     estimate_skew,
     estimate_staff_scale,
+    find_staves,
     normalize_illumination,
     preprocess,
 )
@@ -18,6 +22,21 @@ from tests.builders import StaffSpec, staff_image
 
 def _page(spec: StaffSpec, index: int = 0) -> PageImage:
     return PageImage(index=index, pixels=staff_image(spec), dpi=300.0)
+
+
+def _stacked_page(spec: StaffSpec, *, copies: int, gap: int) -> PageImage:
+    """Plusieurs parties imprimées l'une sous l'autre, séparées par une bande de papier."""
+    paper = np.full((gap, spec.width), spec.paper_gray, dtype=np.uint8)
+    blocks: list[NDArray[np.uint8]] = []
+    for position in range(copies):
+        if position:
+            blocks.append(paper)
+        blocks.append(staff_image(spec))
+    return PageImage(index=0, pixels=np.vstack(blocks), dpi=300.0)
+
+
+def _staff_count(page: PreprocessedPage) -> int:
+    return len(find_staves(page.pixels, page.scale))
 
 
 def _black_ratio(binary: NDArray[np.uint8]) -> float:
@@ -84,6 +103,50 @@ def test_l_image_est_mise_a_l_echelle_attendue_par_audiveris(
     target = config.omr_target_interline_px
     assert page.resize_factor == pytest.approx(target / interline, rel=0.05)
     assert page.scale.interline_px == pytest.approx(target, abs=1.0)
+
+
+def test_l_agrandissement_reste_sous_la_taille_acceptee_par_audiveris(
+    config: PipelineConfig,
+) -> None:
+    limited = dataclasses.replace(config, omr_max_pixels=1_000_000)
+    spec = StaffSpec(interline=10, height=800, width=1000)  # ×2,2 : 3,9 Mpx sans plafond
+    page = preprocess([_page(spec)], config=limited).pages[0]
+    assert page.pixels.size <= limited.omr_max_pixels
+    assert 1.0 < page.resize_factor < limited.omr_target_interline_px / spec.interline
+
+
+def test_une_trop_grande_image_est_reduite_meme_si_l_interligne_convient(
+    config: PipelineConfig,
+) -> None:
+    limited = dataclasses.replace(config, omr_max_pixels=500_000)
+    page = preprocess([_page(StaffSpec(interline=20))], config=limited).pages[0]
+    assert page.pixels.size <= limited.omr_max_pixels
+    assert page.resize_factor < 1.0
+
+
+def test_les_portees_d_une_page_sont_reperees() -> None:
+    spec = StaffSpec(interline=20, staves=4)
+    binary = binarize(staff_image(spec))
+    staves = find_staves(binary, estimate_staff_scale(binary))
+    assert len(staves) == spec.staves
+    assert all(
+        staff.bottom - staff.top == pytest.approx(4 * spec.interline, abs=2) for staff in staves
+    )
+    assert [staff.top for staff in staves] == sorted(staff.top for staff in staves)
+
+
+def test_deux_parties_imprimees_sur_une_page_sont_separees(config: PipelineConfig) -> None:
+    spec = StaffSpec(interline=22, staves=4)
+    result = preprocess([_stacked_page(spec, copies=2, gap=400)], config=config)
+    assert [page.index for page in result.pages] == [0, 0]
+    assert [_staff_count(page) for page in result.pages] == [4, 4]
+
+
+def test_un_grand_espace_ordinaire_ne_coupe_pas_la_page(config: PipelineConfig) -> None:
+    # deux fois plus d'espace qu'entre les autres portées (coda, changement de section)
+    spec = StaffSpec(interline=22, staves=4)
+    result = preprocess([_stacked_page(spec, copies=2, gap=0)], config=config)
+    assert [_staff_count(page) for page in result.pages] == [8]
 
 
 def test_une_page_sans_portee_est_ignoree(config: PipelineConfig) -> None:

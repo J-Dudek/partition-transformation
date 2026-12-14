@@ -24,6 +24,8 @@ import org.springframework.web.multipart.MultipartFile;
 @RestController
 class PublicJobController {
 
+    private static final String FIRST_PART = "1";
+
     private final JobService jobs;
 
     PublicJobController(JobService jobs) {
@@ -38,26 +40,32 @@ class PublicJobController {
                 .body(created);
     }
 
+    /** @param part rang de la partie dans le fichier déposé : la première par défaut */
     @GetMapping(ApiPaths.PUBLIC_JOBS + "/{token}")
-    PublicJobDto get(@PathVariable String token) {
-        return jobs.trial(token);
+    PublicJobDto get(@PathVariable String token, @RequestParam(defaultValue = FIRST_PART) int part) {
+        return jobs.trial(token, part);
     }
 
-    /** Regrave l'essai avec d'autres réglages de mise en page (limité par adresse IP). */
+    /** Regrave une partie de l'essai avec d'autres réglages de mise en page (limité par adresse IP). */
     @PostMapping(ApiPaths.PUBLIC_JOBS + "/{token}/engraving")
     @ResponseStatus(HttpStatus.ACCEPTED)
-    PublicJobDto engrave(@PathVariable String token, @Valid @RequestBody EngravingRequest request) {
-        return jobs.engraveTrial(token, request);
+    PublicJobDto engrave(
+            @PathVariable String token,
+            @RequestParam(defaultValue = FIRST_PART) int part,
+            @Valid @RequestBody EngravingRequest request) {
+        return jobs.engraveTrial(token, part, request);
     }
 
     @GetMapping(ApiPaths.PUBLIC_JOBS + "/{token}/pdf")
     ResponseEntity<Resource> pdf(
-            @PathVariable String token, @RequestParam(defaultValue = "portrait") Orientation orientation) {
-        return jobs.trialDownload(token, orientation.pdf()).toResponse();
+            @PathVariable String token,
+            @RequestParam(defaultValue = FIRST_PART) int part,
+            @RequestParam(defaultValue = "portrait") Orientation orientation) {
+        return jobs.trialDownload(token, part, orientation.pdf()).toResponse();
     }
 
     @GetMapping(ApiPaths.PUBLIC_JOBS + "/{token}/musicxml")
-    ResponseEntity<Resource> musicxml(@PathVariable String token) {
-        return jobs.trialDownload(token, FileKind.MUSICXML).toResponse();
+    ResponseEntity<Resource> musicxml(@PathVariable String token, @RequestParam(defaultValue = FIRST_PART) int part) {
+        return jobs.trialDownload(token, part, FileKind.MUSICXML).toResponse();
     }
 }
