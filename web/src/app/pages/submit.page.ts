@@ -34,8 +34,9 @@ const OCTAVES = [
       <header class="j6n-stack j6n-gap-2">
         <h1>{{ trial() ? 'Essayer sans compte' : 'Déposer une partition' }}</h1>
         <p class="j6n-muted">
-          Une partie par dépôt : un PDF (plusieurs pages possibles) ou une photo bien éclairée,
-          feuille à plat. Ce que vous ne renseignez pas est lu sur la partition.
+          Un PDF (plusieurs pages possibles) ou une photo bien éclairée, feuille à plat. Un fichier
+          qui enchaîne plusieurs parties, une par instrument ou pupitre, est découpé
+          automatiquement. Ce que vous ne renseignez pas est lu sur la partition.
         </p>
         @if (trial()) {
           <p class="j6n-muted">
@@ -136,12 +137,21 @@ const OCTAVES = [
             </div>
             <div class="j6n-field">
               <label class="j6n-label" for="pupitre">Pupitre</label>
-              <select id="pupitre" name="pupitre" class="j6n-select" [(ngModel)]="pupitre">
+              <select
+                id="pupitre"
+                name="pupitre"
+                class="j6n-select"
+                aria-describedby="pupitre-hint"
+                [(ngModel)]="pupitre"
+              >
                 <option [ngValue]="null">Aucun</option>
                 @for (value of pupitres; track value) {
                   <option [ngValue]="value">{{ value === 1 ? '1re' : value + 'e' }}</option>
                 }
               </select>
+              <p class="j6n-hint" id="pupitre-hint">
+                Pour un fichier découpé en plusieurs parties, il est lu sur chacune.
+              </p>
             </div>
           </div>
         </fieldset>

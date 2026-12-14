@@ -12,6 +12,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
 import org.springframework.core.io.ClassPathResource;
@@ -76,26 +79,73 @@ public class Fixtures {
 
     /** @param metadata modifie la partie {@code metadata} du résultat d'exemple (clés snake_case) */
     public void succeed(UUID jobId, Consumer<ObjectNode> metadata) {
-        String folder = "results/" + jobId;
-        write(folder + "/partie-portrait.pdf", PORTRAIT_PDF);
-        write(folder + "/partie-landscape.pdf", LANDSCAPE_PDF);
-        write(folder + "/partie.musicxml", MUSICXML.getBytes(StandardCharsets.UTF_8));
-        ObjectNode result = contractExample();
-        metadata.accept((ObjectNode) result.get("metadata"));
         jdbc.sql("""
                 UPDATE processing_job
                    SET status = 'SUCCEEDED', attempts = 1, finished_at = :finished,
                        portrait_pdf_path = :portrait, landscape_pdf_path = :landscape,
                        musicxml_path = :musicxml, result = CAST(:result AS jsonb)
                  WHERE id = :id
+                """).params(outputs(jobId, metadata)).param("id", jobId).update();
+    }
+
+    /**
+     * Termine comme le worker le traitement d'un fichier qui enchaîne plusieurs parties : la
+     * première dans ce traitement, chacune des suivantes dans un nouveau traitement réussi du même
+     * fichier ({@code _ADD_PART} dans worker/jobs/postgres.py).
+     *
+     * @param labels libellé de chaque partie, dans l'ordre du fichier
+     * @return le traitement de chaque partie, dans le même ordre
+     */
+    public List<UUID> succeedParts(UUID jobId, String... labels) {
+        List<UUID> parts = new ArrayList<>();
+        for (int number = 1; number <= labels.length; number++) {
+            String label = labels[number - 1];
+            Consumer<ObjectNode> labelled = metadata -> metadata.put("part_label", label);
+            if (number == 1) {
+                succeed(jobId, labelled);
+                parts.add(jobId);
+            } else {
+                parts.add(addPart(jobId, number, labelled));
+            }
+        }
+        return parts;
+    }
+
+    private UUID addPart(UUID jobId, int number, Consumer<ObjectNode> metadata) {
+        UUID part = UUID.randomUUID();
+        jdbc.sql("""
+                INSERT INTO processing_job
+                       (id, part_number, status, source_path, original_filename, title, instrument,
+                        pupitre, target_instrument, octave_shift, submitted_by, attempts, created_at,
+                        finished_at, portrait_pdf_path, landscape_pdf_path, musicxml_path, result)
+                SELECT :part, :number, 'SUCCEEDED', source_path, original_filename, title, instrument,
+                       pupitre, target_instrument, octave_shift, submitted_by, attempts, created_at,
+                       :finished, :portrait, :landscape, :musicxml, CAST(:result AS jsonb)
+                  FROM processing_job
+                 WHERE id = :id
                 """)
-                .param("portrait", folder + "/partie-portrait.pdf")
-                .param("landscape", folder + "/partie-landscape.pdf")
-                .param("musicxml", folder + "/partie.musicxml")
-                .param("result", json.writeValueAsString(result))
-                .param("finished", now())
+                .params(outputs(part, metadata))
+                .param("part", part)
+                .param("number", number)
                 .param("id", jobId)
                 .update();
+        return part;
+    }
+
+    /** Range sur le volume les fichiers d'une partie traitée ; renvoie les colonnes qui les décrivent. */
+    private Map<String, Object> outputs(UUID jobId, Consumer<ObjectNode> metadata) {
+        String folder = "results/" + jobId;
+        write(folder + "/partie-portrait.pdf", PORTRAIT_PDF);
+        write(folder + "/partie-landscape.pdf", LANDSCAPE_PDF);
+        write(folder + "/partie.musicxml", MUSICXML.getBytes(StandardCharsets.UTF_8));
+        ObjectNode result = contractExample();
+        metadata.accept((ObjectNode) result.get("metadata"));
+        return Map.of(
+                "portrait", folder + "/partie-portrait.pdf",
+                "landscape", folder + "/partie-landscape.pdf",
+                "musicxml", folder + "/partie.musicxml",
+                "result", json.writeValueAsString(result),
+                "finished", now());
     }
 
     /** Traitement d'un essai sans compte, retrouvé par son jeton secret. */

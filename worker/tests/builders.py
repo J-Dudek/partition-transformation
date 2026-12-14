@@ -5,12 +5,15 @@
 import io
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from typing import cast
 
 import cairosvg
 import cv2
 import numpy as np
-from music21 import clef, defaults, expressions, key, metadata, meter, note, stream
+from music21 import clef, defaults, expressions, key, metadata, meter, note, stream, text
+from music21.layout import PageLayout
 from music21.musicxml.m21ToXml import GeneralObjectExporter
+from music21.style import TextStyle
 from numpy.typing import NDArray
 from PIL import Image
 
@@ -191,6 +194,75 @@ def build_score_xml(
     if composer is None:
         xml = xml.replace(f'<creator type="composer">{defaults.author}</creator>', "", 1)
     return xml
+
+
+@dataclass(frozen=True)
+class SheetSpec:
+    """Page (ou demi-page) d'un fichier de parties, telle qu'Audiveris la rend : ses mesures et
+    les textes lus hors des portées."""
+
+    measures: int = 4
+    title: str | None = None
+    """Titre du morceau en grand, imprimé en tête de chaque partie."""
+    label: str | None = None
+    """Nom de la partie (« Clarinet 2 »), ou son rappel en haut d'une page suivante."""
+    pattern: Pattern = DEFAULT_PATTERN
+    broken_measures: Iterable[int] = ()
+    """Mesures de la page (à partir de 1) privées de leur dernière note."""
+    title_size: float = 24.0
+
+
+LABEL_SIZE = 12.0
+
+
+def build_part_set_xml(sheets: Sequence[SheetSpec], *, reprint_attributes: bool = True) -> str:
+    """Fichier de parties reconnu par Audiveris : une seule partie (« Voice ») dont les mesures
+    enchaînent les pages, chacune commençant par un saut de page et gardant ses textes.
+
+    Une page titrée réimprime clé, armure et chiffrage, comme le début d'une partie, sauf si
+    `reprint_attributes` est faux. Chaque page porte aussi un numéro lu par l'OCR. Le titre de
+    la première page sert de titre du mouvement, comme le fait Audiveris.
+    """
+    score = stream.Score()
+    score.metadata = metadata.Metadata()
+    part = stream.Part()
+    part.partName = "Voice"
+    number = 0
+    for page, sheet in enumerate(sheets, start=1):
+        broken = set(sheet.broken_measures)
+        for position in range(1, sheet.measures + 1):
+            number += 1
+            measure = stream.Measure(number=number)
+            if position == 1 and page > 1:
+                measure.insert(0, PageLayout(isNew=True))
+            if number == 1 or (position == 1 and sheet.title and reprint_attributes):
+                measure.append(clef.TrebleClef())
+                measure.append(key.KeySignature(0))
+                measure.append(meter.TimeSignature("4/4"))
+            notes = _measure_notes(
+                sheet.pattern, 4.0, silent=False, broken=position in broken, overfull=False
+            )
+            for item in notes:
+                measure.append(item)
+            part.append(measure)
+        texts = ((sheet.title, sheet.title_size), (sheet.label, LABEL_SIZE), (str(page), 9.0))
+        for content, size in texts:
+            if content:
+                box = text.TextBox(content, 500, 1300)
+                box.page = page
+                cast(TextStyle, box.style).fontSize = size
+                score.insert(0, box)
+    score.insert(0, part)
+    exporter = GeneralObjectExporter(score)
+    exporter.makeNotation = False
+    exported: bytes = exporter.parse()
+    # comme Audiveris : le titre de la première page, et pas de compositeur lu
+    title = sheets[0].title if sheets else None
+    return (
+        exported.decode("utf-8")
+        .replace(defaults.title, title or "", 1)
+        .replace(f'<creator type="composer">{defaults.author}</creator>', "", 1)
+    )
 
 
 def _measure_notes(

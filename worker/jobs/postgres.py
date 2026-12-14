@@ -4,7 +4,7 @@ Le schéma appartient à l'API (migrations Flyway) ; le worker ne touche qu'à `
 """
 
 import uuid
-from collections.abc import Generator
+from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from typing import Final, LiteralString, Self
 
@@ -17,6 +17,7 @@ from jobs.model import (
     EngravingSuccess,
     Job,
     JobSuccess,
+    PartOutput,
     QueuedJob,
     header_from_metadata,
     parse_layouts,
@@ -57,6 +58,27 @@ UPDATE processing_job
        musicxml_path = %(musicxml)s, result = %(result)s,
        error_message = NULL, error_details = NULL
  WHERE id = %(id)s AND status = 'RUNNING' AND locked_by = %(worker)s
+"""
+
+# Partie suivante du fichier déposé : un traitement réussi de plus, avec la demande du dépôt. Un
+# fichier traité de nouveau (migration) retrouve ses parties par leur identifiant.
+_ADD_PART: Final = """
+INSERT INTO processing_job
+       (id, part_number, status, kind, source_path, original_filename, title, composer, arranger,
+        instrument, pupitre, target_instrument, octave_shift, submitted_by, attempts,
+        max_attempts, created_at, started_at, finished_at, portrait_pdf_path, landscape_pdf_path,
+        musicxml_path, result)
+SELECT %(part)s, %(number)s, 'SUCCEEDED', 'PROCESS', source_path, original_filename, title,
+       composer, arranger, instrument, pupitre, target_instrument, octave_shift, submitted_by,
+       attempts, max_attempts, created_at, started_at, finished_at, %(portrait_pdf)s,
+       %(landscape_pdf)s, %(musicxml)s, %(result)s
+  FROM processing_job
+ WHERE id = %(id)s
+ON CONFLICT (id) DO UPDATE
+   SET portrait_pdf_path = EXCLUDED.portrait_pdf_path,
+       landscape_pdf_path = EXCLUDED.landscape_pdf_path,
+       musicxml_path = EXCLUDED.musicxml_path, result = EXCLUDED.result,
+       finished_at = EXCLUDED.finished_at
 """
 
 # Regravure : seules les gravures du résultat changent ; finished_at reste celui du traitement
@@ -146,19 +168,22 @@ class PostgresJobQueue:
     def succeed(
         self, job: QueuedJob, worker_id: str, success: JobSuccess | EngravingSuccess
     ) -> bool:
-        paths = {
-            "id": job.id,
-            "worker": worker_id,
-            "portrait_pdf": success.pdf_paths[Orientation.PORTRAIT],
-            "landscape_pdf": success.pdf_paths[Orientation.LANDSCAPE],
-        }
+        lease = {"id": job.id, "worker": worker_id}
         if isinstance(success, EngravingSuccess):
-            cursor = self._execute(_ENGRAVED, **paths, engravings=Jsonb(success.engravings))
-        else:
+            engravings = Jsonb(success.engravings)
             cursor = self._execute(
-                _SUCCEED, **paths, musicxml=success.musicxml_path, result=Jsonb(success.result)
+                _ENGRAVED, **lease, **_pdfs(success.pdf_paths), engravings=engravings
             )
-        return cursor.rowcount == 1
+            return cursor.rowcount == 1
+        first, *others = success.parts
+        with _unavailable_on_error(), self._connection.transaction():
+            if self._execute(_SUCCEED, **lease, **_outputs(first)).rowcount != 1:
+                return False
+            for number, part in enumerate(others, start=2):
+                self._execute(
+                    _ADD_PART, id=job.id, part=part.job_id, number=number, **_outputs(part)
+                )
+        return True
 
     def fail(
         self,
@@ -185,6 +210,17 @@ class PostgresJobQueue:
     def _execute(self, query: LiteralString, **parameters: object) -> psycopg.Cursor[DictRow]:
         with _unavailable_on_error():
             return self._connection.execute(query, parameters)
+
+
+def _pdfs(paths: Mapping[Orientation, str]) -> dict[str, object]:
+    return {
+        "portrait_pdf": paths[Orientation.PORTRAIT],
+        "landscape_pdf": paths[Orientation.LANDSCAPE],
+    }
+
+
+def _outputs(part: PartOutput) -> dict[str, object]:
+    return {**_pdfs(part.pdf_paths), "musicxml": part.musicxml_path, "result": Jsonb(part.result)}
 
 
 def _job(row: DictRow) -> QueuedJob:

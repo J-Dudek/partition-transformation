@@ -1,5 +1,6 @@
-"""Enchaînement des étapes : d'un fichier déposé à une partie A5 prête à imprimer, gravée en
-vertical et en horizontal."""
+"""Enchaînement des étapes : d'un fichier déposé aux parties A5 prêtes à imprimer, gravées en
+vertical et en horizontal. Un fichier qui enchaîne plusieurs parties (une par instrument ou
+pupitre) en donne autant."""
 
 import dataclasses
 from collections.abc import Mapping
@@ -20,8 +21,9 @@ from pipeline.metadata import (
 from pipeline.omr import CommandRunner, recognize, run_command
 from pipeline.preprocess import preprocess
 from pipeline.render_pdf import PageHeader, render_pdf
+from pipeline.split import DetectedPart, split
 from pipeline.transpose import transpose
-from pipeline.validate import Issue, validate
+from pipeline.validate import Issue, ValidationReport, validate
 
 
 @dataclass(frozen=True)
@@ -29,8 +31,10 @@ class ProcessRequest:
     data: bytes
     filename: str | None = None
     overrides: MetadataOverrides = dataclasses.field(default_factory=MetadataOverrides)
+    """Saisie du musicien, pour chaque partie du fichier ; le pupitre seulement s'il n'y en a
+    qu'une."""
     target: str | None = None
-    """Clé de l'instrument pour lequel réécrire la partie, si différent de l'original."""
+    """Clé de l'instrument pour lequel réécrire les parties, si différent de l'original."""
     octave_shift: int = 0
 
 
@@ -47,7 +51,7 @@ class Engraving:
 
 
 @dataclass(frozen=True)
-class ProcessResult:
+class PartResult:
     engravings: tuple[Engraving, ...]
     """Une gravure par sens de page, dans l'ordre de `Orientation`."""
     musicxml: str
@@ -56,12 +60,18 @@ class ProcessResult:
     issues: tuple[Issue, ...]
     needs_review: bool
     transposition: str | None
-    skipped_pages: tuple[int, ...]
 
     def engraving(self, orientation: Orientation) -> Engraving:
         return next(
             engraving for engraving in self.engravings if engraving.orientation is orientation
         )
+
+
+@dataclass(frozen=True)
+class ProcessResult:
+    parts: tuple[PartResult, ...]
+    """Une partie par instrument ou pupitre trouvé dans le fichier, dans son ordre."""
+    skipped_pages: tuple[int, ...]
 
 
 def process(
@@ -74,11 +84,35 @@ def process(
     source = ingest(request.data, config=config)
     prepared = preprocess(source.pages, config=config)
     recognized = recognize(prepared.pages, workdir=workdir, runner=runner, config=config)
-    report = validate(recognized.movements, config=config)
+    detected = split(recognized.movements, config=config)
+    overrides = request.overrides
+    if len(detected) > 1:
+        overrides = dataclasses.replace(overrides, pupitre=None)  # chaque partie a le sien
+    parts = tuple(
+        _finish(_best_copy(part, config), request, overrides, source.title, config)
+        for part in detected
+    )
+    return ProcessResult(parts=parts, skipped_pages=prepared.skipped)
+
+
+def _best_copy(part: DetectedPart, config: PipelineConfig) -> ValidationReport:
+    """Exemplaire le mieux reconnu d'une partie imprimée plusieurs fois : le premier à égalité."""
+    reports = (validate(copy.movements, config=config) for copy in part.copies)
+    return min(reports, key=lambda report: (report.needs_review, len(report.issues)))
+
+
+def _finish(
+    report: ValidationReport,
+    request: ProcessRequest,
+    overrides: MetadataOverrides,
+    document_title: str | None,
+    config: PipelineConfig,
+) -> PartResult:
+    """Métadonnées, transposition éventuelle et gravure d'une partie contrôlée."""
     metadata = extract_metadata(
         report.musicxml,
-        overrides=request.overrides,
-        document_title=source.title,
+        overrides=overrides,
+        document_title=document_title,
         filename=request.filename,
     )
 
@@ -103,14 +137,13 @@ def process(
         musicxml, transposition = transposed.musicxml, transposed.interval
         metadata = dataclasses.replace(metadata, instrument=target)
 
-    return ProcessResult(
+    return PartResult(
         engravings=engrave(musicxml, PageHeader.from_metadata(metadata), config=config),
         musicxml=musicxml,
         metadata=metadata,
         issues=report.issues,
         needs_review=report.needs_review,
         transposition=transposition,
-        skipped_pages=prepared.skipped,
     )
 
 

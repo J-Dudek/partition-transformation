@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import PurePath
 from xml.etree import ElementTree
 
+from pipeline.credits import Credit, clean, names_instrument, printed_part_name, read_credits
 from pipeline.errors import MetadataError
 from pipeline.instruments import Instrument, find_instrument, get_instrument, parse_pupitre
 from pipeline.musicxml import (
@@ -25,8 +26,6 @@ DEFAULT_PART_LABEL = "Partie"
 
 AUDIVERIS_DEFAULT_PART_NAMES = frozenset({"Voice", "Piano", "NoName"})
 """Noms donnés par Audiveris aux parties dont il n'a pas lu le nom (`LogicalPart`)."""
-
-_NUMBERS_ONLY = re.compile(r"^[\d\s/.,:\-–]+$")
 
 
 @dataclass(frozen=True)
@@ -79,22 +78,22 @@ def extract_metadata(
     except ElementTree.ParseError as error:
         raise MetadataError("La partition reconnue est illisible.") from error
 
-    credits = _credits(root)
-    part_name = _part_name(root) or _printed_instrument(credits)
+    credits = [credit for credit in read_credits(root) if credit.page == 1]
+    part_name = _part_name(root) or printed_part_name(credits)
     title = (
-        _clean(given.title)
-        or _clean(root.findtext("work/work-title"))
-        or _clean(root.findtext("movement-title"))
+        clean(given.title)
+        or clean(root.findtext("work/work-title"))
+        or clean(root.findtext("movement-title"))
         or _first(credit.text for credit in credits if credit.kind == "title")
         or _largest_credit(credits)
-        or _clean(document_title)
+        or clean(document_title)
         or _title_from_filename(filename)
         or DEFAULT_TITLE
     )
     return ScoreMetadata(
         title=title,
-        composer=_clean(given.composer) or _person(root, credits, "composer"),
-        arranger=_clean(given.arranger) or _person(root, credits, "arranger"),
+        composer=clean(given.composer) or _person(root, credits, "composer"),
+        arranger=clean(given.arranger) or _person(root, credits, "arranger"),
         part_name=part_name,
         instrument=_instrument(given.instrument, part_name),
         pupitre=given.pupitre if given.pupitre is not None else parse_pupitre(part_name or ""),
@@ -110,81 +109,37 @@ def _instrument(key: str | None, part_name: str | None) -> Instrument | None:
     return find_instrument(part_name) if part_name else None
 
 
-@dataclass(frozen=True)
-class _Credit:
-    kind: str | None
-    text: str
-    size: float
-
-
-def _credits(root: ElementTree.Element) -> list[_Credit]:
-    """Textes de la première page, hors numéros (de mesure, de page) lus par l'OCR."""
-    found: list[_Credit] = []
-    for credit in root.iterfind("credit"):
-        if credit.get("page", "1") != "1":
-            continue
-        kind = _clean(credit.findtext("credit-type"))
-        for words in credit.iterfind("credit-words"):
-            text = _clean(words.text)
-            if text and not _NUMBERS_ONLY.match(text):
-                found.append(_Credit(kind, text, _font_size(words.get("font-size"))))
-    return found
-
-
 def _part_name(root: ElementTree.Element) -> str | None:
-    name = _clean(root.findtext("part-list/score-part/part-name"))
+    name = clean(root.findtext("part-list/score-part/part-name"))
     return None if name in AUDIVERIS_DEFAULT_PART_NAMES else name
 
 
-def _printed_instrument(credits: list[_Credit]) -> str | None:
-    """Nom d'instrument imprimé sur la page (Audiveris le classe souvent en compositeur)."""
-    return _first(credit.text for credit in credits if _names_instrument(credit.text))
-
-
-def _person(root: ElementTree.Element, credits: list[_Credit], kind: str) -> str | None:
+def _person(root: ElementTree.Element, credits: list[Credit], kind: str) -> str | None:
     """Compositeur ou arrangeur : premier candidat qui n'est pas un nom d'instrument."""
     creators = (
-        _clean(creator.text)
+        clean(creator.text)
         for creator in root.iterfind("identification/creator")
         if creator.get("type") == kind
     )
     typed = (credit.text for credit in credits if credit.kind == kind)
-    return _first(text for text in (*creators, *typed) if text and not _names_instrument(text))
+    return _first(text for text in (*creators, *typed) if text and not names_instrument(text))
 
 
-def _largest_credit(credits: list[_Credit]) -> str | None:
+def _largest_credit(credits: list[Credit]) -> str | None:
     """Texte non typé écrit en plus gros caractères : le titre, le plus souvent."""
-    untyped = [c for c in credits if c.kind is None and not _names_instrument(c.text)]
+    untyped = [c for c in credits if c.kind is None and not names_instrument(c.text)]
     return max(untyped, key=lambda credit: credit.size).text if untyped else None
-
-
-def _names_instrument(text: str) -> bool:
-    return find_instrument(text) is not None
 
 
 def _first(texts: Iterable[str | None]) -> str | None:
     return next((text for text in texts if text), None)
 
 
-def _font_size(value: str | None) -> float:
-    try:
-        return float(value) if value else 0.0
-    except ValueError:
-        return 0.0
-
-
 def _title_from_filename(filename: str | None) -> str | None:
     if not filename:
         return None
-    stem = _clean(re.sub(r"[_\-]+", " ", PurePath(filename).stem))
+    stem = clean(re.sub(r"[_\-]+", " ", PurePath(filename).stem))
     return stem[0].upper() + stem[1:] if stem else None
-
-
-def _clean(text: str | None) -> str | None:
-    if text is None:
-        return None
-    collapsed = " ".join(text.split())
-    return collapsed or None
 
 
 def drop_title_echo(musicxml: str, title: str) -> str:

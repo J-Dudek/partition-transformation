@@ -1,12 +1,13 @@
-import { Component, computed, inject, input, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { EngravingRequest, Job } from '../core/api.models';
-import { isActive, isDeletable, JobsService } from '../core/jobs.service';
+import { EngravingRequest } from '../core/api.models';
+import { trackJob } from '../core/job-tracker';
+import { isDeletable, JobsService } from '../core/jobs.service';
 import { jobTitle } from '../core/labels';
-import { createPoller } from '../core/poller';
 import { errorMessage } from '../core/problem';
 import { ConfirmButton } from '../shared/confirm-button';
+import { FileParts, FilePartLink } from '../shared/file-parts';
 import { JobHeading } from '../shared/job-heading';
 import { JobView } from '../shared/job-view';
 
@@ -15,7 +16,7 @@ type StepState = 'done' | 'current' | 'failed' | 'todo';
 /** Suivi d'un dépôt, relecture du résultat (PDF A5, aperçu, anomalies) et publication. */
 @Component({
   selector: 'app-job-page',
-  imports: [ConfirmButton, FormsModule, JobHeading, JobView, RouterLink],
+  imports: [ConfirmButton, FileParts, FormsModule, JobHeading, JobView, RouterLink],
   template: `
     <section class="j6n-container j6n-stack j6n-gap-5">
       <nav class="j6n-breadcrumb" aria-label="Fil d'Ariane">
@@ -34,6 +35,7 @@ type StepState = 'done' | 'current' | 'failed' | 'todo';
       @if (job(); as job) {
         <header class="j6n-stack j6n-gap-3">
           <app-job-heading [job]="job" />
+          <app-file-parts [parts]="fileParts()" [current]="job.partNumber" />
           @if (deletable()) {
             <div>
               <app-confirm-button
@@ -79,7 +81,12 @@ type StepState = 'done' | 'current' | 'failed' | 'todo';
             } @else {
               @if (result.needsReview) {
                 <label class="j6n-check">
-                  <input type="checkbox" name="checked" [(ngModel)]="checked" />
+                  <input
+                    type="checkbox"
+                    name="checked"
+                    [ngModel]="checked()"
+                    (ngModelChange)="checked.set($event)"
+                  />
                   J'ai relu la partition et elle est jouable.
                 </label>
               }
@@ -87,7 +94,7 @@ type StepState = 'done' | 'current' | 'failed' | 'todo';
                 type="button"
                 class="j6n-btn j6n-btn--block"
                 [class.is-loading]="publishing()"
-                [disabled]="publishing() || (result.needsReview && !checked)"
+                [disabled]="publishing() || (result.needsReview && !checked())"
                 (click)="publish()"
               >
                 Publier au catalogue
@@ -107,22 +114,30 @@ type StepState = 'done' | 'current' | 'failed' | 'todo';
     }
   `,
 })
-export class JobPage implements OnInit {
+export class JobPage {
   readonly id = input.required<string>();
 
   private readonly service = inject(JobsService);
   private readonly router = inject(Router);
 
-  protected readonly job = signal<Job | null>(null);
-  protected readonly error = signal('');
+  private readonly tracked = trackJob(this.id, (id) => this.service.get(id));
+  protected readonly job = this.tracked.job;
+  protected readonly error = this.tracked.error;
   protected readonly publishing = signal(false);
-  protected checked = false;
+  /** Relecture confirmée : chaque partie du fichier se relit à part. */
+  protected readonly checked = linkedSignal({ source: this.id, computation: () => false });
 
   protected readonly title = computed(() => {
     const job = this.job();
     return job ? jobTitle(job) : 'Partition';
   });
   protected readonly files = computed(() => this.service.files(this.id()));
+  protected readonly fileParts = computed(() =>
+    (this.job()?.fileParts ?? []).map((part): FilePartLink => ({
+      ...part,
+      commands: ['/depots', part.id],
+    })),
+  );
   protected readonly deletable = computed(() => {
     const job = this.job();
     return job !== null && isDeletable(job);
@@ -147,12 +162,6 @@ export class JobPage implements OnInit {
       }),
     );
   });
-
-  private readonly poller = createPoller(() => this.refresh());
-
-  ngOnInit(): void {
-    void this.refresh().then((again) => again && this.poller.schedule());
-  }
 
   protected stepState(state: StepState): string {
     return { done: 'terminée', current: 'en cours', failed: 'en échec', todo: 'à venir' }[state];
@@ -183,23 +192,9 @@ export class JobPage implements OnInit {
   protected async engrave(request: EngravingRequest): Promise<void> {
     this.error.set('');
     try {
-      this.job.set(await this.service.engrave(this.id(), request));
-      this.poller.schedule();
+      this.tracked.follow(await this.service.engrave(this.id(), request));
     } catch (error) {
       this.error.set(errorMessage(error));
-    }
-  }
-
-  /** @returns vrai tant que le traitement est en cours */
-  private async refresh(): Promise<boolean> {
-    try {
-      const job = await this.service.get(this.id());
-      this.job.set(job);
-      this.error.set('');
-      return isActive(job);
-    } catch (error) {
-      this.error.set(errorMessage(error));
-      return false;
     }
   }
 }

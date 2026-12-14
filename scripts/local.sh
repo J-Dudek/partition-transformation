@@ -10,6 +10,7 @@ readonly ROOT
 readonly DOCKER_DIR="$ROOT/docker"
 readonly ENV_FILE="$DOCKER_DIR/.env"
 readonly VOLUMES="$DOCKER_DIR/volumes"
+readonly WAIT_TIMEOUT=300
 
 usage() {
     cat <<'EOF'
@@ -70,11 +71,40 @@ prepare() {
     mkdir -p "$DATA_DIR"
 }
 
+start_db() {
+    compose up --detach --wait --wait-timeout "$WAIT_TIMEOUT" db
+}
+
+# Le healthcheck de la base passe par son socket local : seul un conteneur tiers sur le réseau de
+# la stack voit si elle est joignable par les autres services.
+db_reachable() {
+    compose run --rm --no-deps -T --entrypoint pg_isready db --host db --timeout 5 &>/dev/null
+}
+
+# Après un redémarrage du poste, les conteneurs relancés retrouvent leur réseau Docker, mais pas
+# toujours ses règles de pare-feu : avec ufw (trafic relayé refusé par défaut), ils ne se joignent
+# plus et l'API échoue faute de base. Recréer le réseau rétablit ces règles.
+ensure_db_reachable() {
+    start_db
+    db_reachable && return
+    echo "Les conteneurs ne joignent plus la base (réseau Docker privé de ses règles de pare-feu," \
+        "en général après un redémarrage du poste) : arrêt de la stack et recréation du réseau." >&2
+    # Sans base, aucun job ne peut aboutir : inutile d'accorder au worker son délai de grâce.
+    compose down --remove-orphans --timeout 10
+    start_db
+    if ! db_reachable; then
+        echo "La base reste injoignable depuis les conteneurs : vérifier le pare-feu du poste" \
+            "ou relancer Docker (sudo snap restart docker)." >&2
+        exit 1
+    fi
+}
+
 up() {
     local smtp="$1"
     shift
     prepare
-    compose up --detach --build --wait --wait-timeout 300 "$@"
+    ensure_db_reachable
+    compose up --detach --build --wait --wait-timeout "$WAIT_TIMEOUT" "$@"
     local mail="capturés par Mailpit, à lire sur http://localhost:$LOCAL_MAIL_PORT (rien n'est envoyé ; --smtp pour de vrais envois)"
     [[ "$smtp" == true ]] && mail="envoyés pour de vrai par le SMTP de docker/.env"
     cat <<EOF

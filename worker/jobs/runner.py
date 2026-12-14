@@ -4,7 +4,8 @@ import logging
 import tempfile
 import threading
 import traceback
-from collections.abc import Callable, Generator, Mapping
+import uuid
+from collections.abc import Callable, Generator, Mapping, Sequence
 from contextlib import AbstractContextManager, closing, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -14,16 +15,18 @@ from jobs.model import (
     EngravingSuccess,
     Job,
     JobSuccess,
+    PartOutput,
     QueuedJob,
     describe_engravings,
     describe_result,
+    part_job_id,
 )
 from jobs.queue import JobQueue, QueueUnavailableError
-from jobs.storage import Storage, StorageError, result_paths
+from jobs.storage import ResultPaths, Storage, StorageError, result_paths
 from pipeline.config import Orientation
 from pipeline.errors import PipelineError
 from pipeline.layout import LayoutSettings
-from pipeline.process import Engraving, ProcessRequest, ProcessResult, engrave
+from pipeline.process import Engraving, PartResult, ProcessRequest, ProcessResult, engrave
 from pipeline.render_pdf import PageHeader
 
 logger = logging.getLogger("jobs")
@@ -95,28 +98,39 @@ class Runner:
         data = self.storage.read(job.source_path)
         with self.workdirs() as workdir:
             result = self.processor(job.request(data), workdir)
-        paths = result_paths(job.id)
-        pdf_paths = {
-            engraving.orientation: paths.pdf(engraving.orientation)
-            for engraving in result.engravings
-        }
-        for engraving in result.engravings:
-            self.storage.write(pdf_paths[engraving.orientation], engraving.pdf)
-        self.storage.write(paths.musicxml, result.musicxml.encode("utf-8"))
-        return JobSuccess(pdf_paths, paths.musicxml, describe_result(result))
+        return JobSuccess(
+            tuple(
+                self._store(part_job_id(job.id, number), part, result.skipped_pages)
+                for number, part in enumerate(result.parts, start=1)
+            )
+        )
+
+    def _store(
+        self, job_id: uuid.UUID, part: PartResult, skipped_pages: Sequence[int]
+    ) -> PartOutput:
+        paths = result_paths(job_id)
+        pdf_paths = self._write_pdfs(paths, part.engravings)
+        self.storage.write(paths.musicxml, part.musicxml.encode("utf-8"))
+        result = describe_result(part, skipped_pages=skipped_pages)
+        return PartOutput(job_id, pdf_paths, paths.musicxml, result)
 
     def _engrave(self, job: EngraveJob) -> EngravingSuccess:
         """Regravure : seules la mise en page et les PDF sont refaits, rien n'est écrit si
         l'une des deux gravures échoue."""
         musicxml = self.storage.read(job.musicxml_path).decode("utf-8")
         engravings = self.engraver(musicxml, job.header, job.layouts)
-        paths = result_paths(job.id)
+        pdf_paths = self._write_pdfs(result_paths(job.id), engravings)
+        return EngravingSuccess(pdf_paths, describe_engravings(engravings))
+
+    def _write_pdfs(
+        self, paths: ResultPaths, engravings: Sequence[Engraving]
+    ) -> dict[Orientation, str]:
         pdf_paths = {
             engraving.orientation: paths.pdf(engraving.orientation) for engraving in engravings
         }
         for engraving in engravings:
             self.storage.write(pdf_paths[engraving.orientation], engraving.pdf)
-        return EngravingSuccess(pdf_paths, describe_engravings(engravings))
+        return pdf_paths
 
     def _fail(
         self, job: QueuedJob, message: str, details: str, *, retry_in_s: float | None

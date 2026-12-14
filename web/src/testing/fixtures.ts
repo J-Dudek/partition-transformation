@@ -68,6 +68,8 @@ export function job(overrides: Partial<Job> = {}): Job {
     createdAt: '2026-12-11T20:00:00Z',
     finishedAt: null,
     partId: null,
+    partNumber: 1,
+    fileParts: [{ id: 'job-1', number: 1, label: null }],
     ...overrides,
   };
 }
@@ -106,6 +108,8 @@ export function publicJob(overrides: Partial<PublicJob> = {}): PublicJob {
     errorMessage,
     createdAt,
     finishedAt,
+    partNumber,
+    fileParts,
   } = job();
   return {
     status,
@@ -117,6 +121,8 @@ export function publicJob(overrides: Partial<PublicJob> = {}): PublicJob {
     createdAt,
     finishedAt,
     expiresAt: null,
+    partNumber,
+    fileParts: fileParts.map(({ number, label }) => ({ number, label })),
     ...overrides,
   };
 }

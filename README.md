@@ -13,8 +13,11 @@ le résultat se télécharge par un lien secret pendant 24 h, puis il est effac�
 au catalogue.
 
 ```
- photo / PDF ──► ingest ► preprocess ► omr (Audiveris) ► validate ► metadata ► transpose ► layout (Verovio) ► render_pdf ──► PDF A5 vertical + horizontal
+ photo / PDF ──► ingest ► preprocess ► omr (Audiveris) ► split ► validate ► metadata ► transpose ► layout (Verovio) ► render_pdf ──► PDF A5 vertical + horizontal
 ```
+
+Un fichier qui enchaîne plusieurs parties (une par instrument ou pupitre, éventuellement
+imprimées deux fois par feuille) est découpé : chaque partie devient un dépôt à part.
 
 ## Architecture
 
@@ -92,6 +95,10 @@ Ports publiés sur 127.0.0.1 seulement, modifiables par `LOCAL_WEB_PORT`, `LOCAL
 `LOCAL_API_PORT` et `LOCAL_DB_PORT`. Conteneurs lancés avec l'utilisateur courant, données dans
 `docker/volumes/` (ignoré par git), cookies sans HTTPS. Les cookies valent pour `localhost`
 quel que soit le port : une connexion sur :8088 vaut aussi pour :4200.
+
+`up` vérifie d'abord que les conteneurs joignent la base. Après un redémarrage du poste, le
+réseau Docker de la stack peut avoir perdu ses règles de pare-feu (ufw) : l'API ne trouve plus
+la base. Le script arrête alors la stack et recrée le réseau.
 
 ## Intégration continue
 

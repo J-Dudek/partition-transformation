@@ -1,4 +1,4 @@
-import { Issue, JobState, JobStatus, Orientation, Role } from './api.models';
+import { FilePart, Issue, JobState, JobStatus, Orientation, Role } from './api.models';
 
 export interface StatusLabel {
   text: string;
@@ -34,6 +34,11 @@ export function pagesLabel(count: number): string {
 /** Titre lu sur la partition, sinon saisi au dépôt, sinon nom du fichier. */
 export function jobTitle(job: Pick<JobState, 'result' | 'request' | 'originalFilename'>): string {
   return job.result?.metadata.title || job.request.title || job.originalFilename || 'Partition';
+}
+
+/** Partie d'un fichier déposé : son libellé, ou son rang tant qu'elle n'est pas reconnue. */
+export function filePartLabel(part: FilePart): string {
+  return part.label || `Partie ${part.number}`;
 }
 
 export function roleLabel(role: Role): string {

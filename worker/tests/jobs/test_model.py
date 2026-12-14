@@ -1,4 +1,5 @@
 import json
+import uuid
 
 from jobs.contracts import JOB_RESULT_EXAMPLE
 from jobs.model import (
@@ -7,19 +8,20 @@ from jobs.model import (
     describe_result,
     header_from_metadata,
     parse_layouts,
+    part_job_id,
 )
 from pipeline.config import Orientation
 from pipeline.instruments import get_instrument
 from pipeline.layout import LayoutSettings
 from pipeline.metadata import ScoreMetadata
-from pipeline.process import Engraving, ProcessResult
+from pipeline.process import Engraving, PartResult
 from pipeline.render_pdf import PageHeader
 from pipeline.validate import Issue, Severity
 from tests.repository import CONTRACTS
 
 
-def _result(instrument: str | None = "trompette-sib") -> ProcessResult:
-    return ProcessResult(
+def _part(instrument: str | None = "trompette-sib") -> PartResult:
+    return PartResult(
         engravings=(
             Engraving(Orientation.PORTRAIT, b"%PDF vertical", 2, 7.03456),
             Engraving(Orientation.LANDSCAPE, b"%PDF horizontal", 3, 6.50789),
@@ -36,18 +38,17 @@ def _result(instrument: str | None = "trompette-sib") -> ProcessResult:
         issues=(Issue(Severity.WARNING, "duree-mesure", "Mesure 4 : …", 4, "Trompette 2"),),
         needs_review=False,
         transposition="P5",
-        skipped_pages=(0,),
     )
 
 
 def test_le_resultat_respecte_le_contrat_lu_par_l_api() -> None:
     """`contracts/job-result.example.json` est aussi lu par les tests de l'API."""
     example = json.loads((CONTRACTS / JOB_RESULT_EXAMPLE).read_text(encoding="utf-8"))
-    assert json.loads(json.dumps(describe_result(_result()))) == example
+    assert json.loads(json.dumps(describe_result(_part(), skipped_pages=(0,)))) == example
 
 
 def test_un_instrument_inconnu_est_decrit_par_null() -> None:
-    metadata = describe_result(_result(instrument=None))["metadata"]
+    metadata = describe_result(_part(instrument=None), skipped_pages=())["metadata"]
     assert isinstance(metadata, dict)
     assert metadata["instrument"] is None
 
@@ -88,5 +89,18 @@ def test_un_reglage_absent_reste_automatique() -> None:
 
 
 def test_l_en_tete_d_une_regravure_vient_du_traitement() -> None:
-    metadata = describe_result(_result())["metadata"]
+    metadata = describe_result(_part(), skipped_pages=(0,))["metadata"]
     assert header_from_metadata(metadata) == PageHeader("Marche", "Trompette Sib 2", "Anonyme")
+
+
+def test_la_premiere_partie_d_un_fichier_reste_dans_son_job() -> None:
+    job_id = uuid.uuid4()
+    assert part_job_id(job_id, 1) == job_id
+
+
+def test_chaque_partie_suivante_a_son_propre_job_stable_d_une_tentative_a_l_autre() -> None:
+    job_id = uuid.uuid4()
+    second, third = part_job_id(job_id, 2), part_job_id(job_id, 3)
+    assert len({job_id, second, third}) == 3
+    assert part_job_id(job_id, 2) == second
+    assert part_job_id(uuid.uuid4(), 2) != second
