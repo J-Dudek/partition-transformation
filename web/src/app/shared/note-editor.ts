@@ -34,7 +34,7 @@ import {
   STEP_NAMES,
 } from './note-names';
 import { OriginalPages } from './original-pages';
-import { NoteFacts, Revision, ScoreDraft } from './score-draft';
+import { NoteFacts, Placement, Revision, ScoreDraft } from './score-draft';
 import { AUDIO_CONTEXT, ScorePlayer } from './score-player';
 import { svgPages } from './svg-pages';
 import { highlightMeasures, Performance, SCORE_ENGINE } from './verovio';
@@ -63,7 +63,7 @@ const UNREADABLE =
 /**
  * Correction des notes reconnues, en plein écran à côté de l'original : on touche une note de la
  * gravure (ou on va à une mesure), puis on change son nom, son octave, son altération ou sa figure,
- * ou on la supprime. Chaque correction regrave la partie dans le navigateur ; les mesures dont la
+ * on la supprime, ou on ajoute une note, un silence ou une mesure à côté. Chaque correction regrave la partie dans le navigateur ; les mesures dont la
  * durée ne tombe pas juste restent en rouge, et la mesure de la note choisie est encadrée sur
  * l'original. « Enregistrer » envoie le MusicXML corrigé : le serveur le contrôle et le grave comme
  * celui corrigé dans MuseScore.
@@ -243,6 +243,57 @@ const UNREADABLE =
                     </label>
                   </div>
                 </div>
+
+                <div class="control">
+                  <span class="j6n-label" id="note-editor-add">Ajouter</span>
+                  <div class="buttons" role="group" aria-labelledby="note-editor-add">
+                    <button
+                      type="button"
+                      class="j6n-btn j6n-btn--secondary j6n-btn--sm"
+                      aria-keyshortcuts="Plus Insert"
+                      (click)="insert('note', 'after')"
+                    >
+                      Note après
+                    </button>
+                    <button
+                      type="button"
+                      class="j6n-btn j6n-btn--secondary j6n-btn--sm"
+                      aria-keyshortcuts="0"
+                      (click)="insert('rest', 'after')"
+                    >
+                      Silence après
+                    </button>
+                    <button
+                      type="button"
+                      class="j6n-btn j6n-btn--secondary j6n-btn--sm"
+                      (click)="insert('note', 'before')"
+                    >
+                      Note avant
+                    </button>
+                    <button
+                      type="button"
+                      class="j6n-btn j6n-btn--secondary j6n-btn--sm"
+                      (click)="insert('rest', 'before')"
+                    >
+                      Silence avant
+                    </button>
+                    <button
+                      type="button"
+                      class="j6n-btn j6n-btn--secondary j6n-btn--sm"
+                      [disabled]="!note.pitch || note.grace"
+                      (click)="addToChord()"
+                    >
+                      Note à l’accord
+                    </button>
+                    <button
+                      type="button"
+                      class="j6n-btn j6n-btn--secondary j6n-btn--sm"
+                      (click)="addMeasure()"
+                    >
+                      Mesure après
+                    </button>
+                  </div>
+                </div>
               </div>
             }
 
@@ -305,6 +356,10 @@ const UNREADABLE =
                     <kbd>7</kbd> ronde, <kbd>6</kbd> blanche, <kbd>5</kbd> noire,
                     <kbd>4</kbd> croche, <kbd>3</kbd> double, <kbd>2</kbd> triple ;
                     <kbd>.</kbd> pointée
+                  </li>
+                  <li>
+                    <kbd>+</kbd> (ou <kbd>Inser</kbd>) ajouter une note après, <kbd>0</kbd> un
+                    silence après, de la même figure
                   </li>
                   <li><kbd>Suppr</kbd> supprimer ; <kbd>Ctrl</kbd> + <kbd>Z</kbd> annuler</li>
                 </ul>
@@ -597,10 +652,13 @@ export class NoteEditor {
     const id = this.selected();
     return id ? (this.draft()?.fill(id) ?? null) : null;
   });
-  /** Mesure de la note choisie, encadrée sur l'original. */
+  /** Mesure de la note choisie, encadrée sur l'original (d'après son numéro de départ : une
+   * mesure ajoutée n'y est pas). */
   protected readonly located = computed(() => {
-    const measure = Number(this.facts()?.measure);
-    return this.result().measures.find((box) => box.measure === measure) ?? null;
+    const source = this.facts()?.sourceMeasure;
+    return source
+      ? (this.result().measures.find((box) => String(box.measure) === source) ?? null)
+      : null;
   });
   protected readonly leaving = signal(false);
   protected readonly playing = signal(false);
@@ -736,6 +794,18 @@ export class NoteEditor {
     this.apply((draft, id) => draft.without(id));
   }
 
+  protected insert(kind: 'note' | 'rest', placement: Placement): void {
+    this.apply((draft, id) => draft.inserted(id, kind, placement));
+  }
+
+  protected addToChord(): void {
+    this.apply((draft, id) => draft.withChordNote(id));
+  }
+
+  protected addMeasure(): void {
+    this.apply((draft, id) => draft.withMeasureAfter(id));
+  }
+
   protected undo(): void {
     const last = this.history().at(-1);
     if (last) {
@@ -839,6 +909,9 @@ export class NoteEditor {
       Delete: () => this.remove(),
       Backspace: () => this.remove(),
       '.': () => this.toggleDot(),
+      '+': () => this.insert('note', 'after'),
+      Insert: () => this.insert('note', 'after'),
+      '0': () => this.insert('rest', 'after'),
     };
     return commands[event.key] ?? null;
   }

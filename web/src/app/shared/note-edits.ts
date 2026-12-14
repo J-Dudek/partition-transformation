@@ -195,6 +195,8 @@ interface Context {
   fifths: number;
   beats: number;
   beatType: number;
+  /** Portées de la partie (2 pour un piano). */
+  staves: number;
   /** Degré de la ligne du milieu de chaque portée (numéro de portée → degré). */
   middles: Map<string, number>;
 }
@@ -209,6 +211,7 @@ function contextBefore(measure: Element, target: Element | null): Context {
     fifths: 0,
     beats: 4,
     beatType: 4,
+    staves: 1,
     middles: new Map(),
   };
   for (const current of childrenNamed(measure.parentElement!, 'measure')) {
@@ -231,6 +234,9 @@ function read(attributes: Element, context: Context): void {
   const divisions = Number(text(attributes, 'divisions'));
   if (divisions > 0) {
     context.divisions = divisions;
+  }
+  if (Number(text(attributes, 'staves')) > 0) {
+    context.staves = Number(text(attributes, 'staves'));
   }
   const key = child(attributes, 'key');
   if (key && text(key, 'fifths') !== null) {
@@ -328,6 +334,21 @@ export function repitch(
   }
 }
 
+const ACCIDENTAL_OF_ALTER: Readonly<Record<number, Accidental>> = {
+  1: 'sharp',
+  [-1]: 'flat',
+  0: 'natural',
+};
+
+/**
+ * Même hauteur que `pitch`, altération écrite seulement si l'armure et les altérations qui
+ * précèdent dans la mesure ne la donnent pas déjà.
+ */
+export function soundAs(note: Element, { step, octave, alter }: Pitch): void {
+  const implied = impliedAlter(note, step, octave);
+  repitch(note, step, octave, implied === alter ? null : (ACCIDENTAL_OF_ALTER[alter] ?? null));
+}
+
 /** Écrit la hauteur ; un silence devient une note de sa durée. */
 function writePitch(note: Element, { step, octave, alter }: Pitch): void {
   const document = note.ownerDocument;
@@ -352,7 +373,7 @@ function writePitch(note: Element, { step, octave, alter }: Pitch): void {
 }
 
 /** Figure d'une durée sans figure écrite (silence d'une mesure entière), si elle en a une. */
-function figureOf(note: Element): { type: NoteType; dots: number } | null {
+export function figureOf(note: Element): { type: NoteType; dots: number } | null {
   const { divisions } = contextBefore(note.parentElement!, note);
   for (const type of NOTE_TYPES) {
     for (const dots of [0, 1, 2]) {
@@ -606,6 +627,105 @@ function writeBeams(group: Element[]): void {
       beam.setAttribute('number', String(level));
       place(note, beam);
     });
+  }
+}
+
+/**
+ * Silence neuf, sans durée ni figure encore, de la voix et de la portée de `like` ; marqué comme
+ * note d'accord si `chord`.
+ */
+export function blankLike(like: Element, chord = false): Element {
+  const document = like.ownerDocument;
+  const note = created(document, 'note');
+  if (chord) {
+    note.append(created(document, 'chord'));
+  }
+  note.append(created(document, 'rest'));
+  for (const name of ['voice', 'staff']) {
+    const value = text(like, name);
+    if (value !== null) {
+      place(note, created(document, name, value));
+    }
+  }
+  return note;
+}
+
+/** Une note ajoutée entre deux notes liées entre dans leur groupe ; un silence le coupe. */
+export function rebeamInserted(note: Element): void {
+  const previous = neighbour(note, 'previous');
+  const next = neighbour(note, 'next');
+  if (previous && next && inBeam(chordOf(previous)[0], 'end') && inBeam(next, 'begin')) {
+    const beam = created(note.ownerDocument, 'beam', 'continue');
+    beam.setAttribute('number', '1');
+    place(note, beam);
+    rebeam(note);
+  }
+}
+
+/**
+ * Ajoute une mesure vide (une pause par portée, de la durée du chiffrage en vigueur) après
+ * celle-ci, dans chaque partie au même rang ; les mesures suivantes sont renumérotées. Rend la
+ * mesure ajoutée à la partie de `measure`.
+ */
+export function insertMeasureAfter(measure: Element): Element {
+  const part = measure.parentElement!;
+  const rank = childrenNamed(part, 'measure').indexOf(measure);
+  let added = measure;
+  for (const other of childrenNamed(part.parentElement!, 'part')) {
+    const before = childrenNamed(other, 'measure')[rank];
+    if (before) {
+      const fresh = emptyMeasureAfter(before);
+      added = other === part ? fresh : added;
+    }
+  }
+  return added;
+}
+
+function emptyMeasureAfter(before: Element): Element {
+  const document = before.ownerDocument;
+  const fresh = created(document, 'measure');
+  before.after(fresh);
+  renumberFrom(fresh, before.getAttribute('number') ?? '');
+  const { divisions, beats, beatType, staves } = contextBefore(before, null);
+  const whole = divisions * 4 * beats;
+  const common = gcd(whole, beatType);
+  if (beatType / common > 1) {
+    scaleDivisions(before.parentElement!, beatType / common);
+  }
+  const duration = String(whole / common);
+  for (let staff = 1; staff <= staves; staff++) {
+    if (staff > 1) {
+      const backup = created(document, 'backup');
+      backup.append(created(document, 'duration', duration));
+      fresh.append(backup);
+    }
+    const rest = created(document, 'rest');
+    rest.setAttribute('measure', 'yes');
+    const note = created(document, 'note');
+    note.append(rest, created(document, 'duration', duration));
+    note.append(created(document, 'voice', String(staff === 1 ? 1 : (staff - 1) * 4 + 1)));
+    if (staves > 1) {
+      note.append(created(document, 'staff', String(staff)));
+    }
+    fresh.append(note);
+  }
+  return fresh;
+}
+
+const WHOLE_NUMBER = /^\d+$/;
+
+/** Numéro de la mesure ajoutée après la mesure `previous`, et décalage des suivantes. */
+function renumberFrom(fresh: Element, previous: string): void {
+  if (!WHOLE_NUMBER.test(previous)) {
+    fresh.setAttribute('number', `${previous}a`);
+    return;
+  }
+  fresh.setAttribute('number', String(Number(previous) + 1));
+  for (let next = fresh.nextElementSibling; next; next = next.nextElementSibling) {
+    const number = next.getAttribute('number') ?? '';
+    if (next.tagName === 'measure' && WHOLE_NUMBER.test(number)) {
+      next.setAttribute('number', String(Number(number) + 1));
+    }
   }
 }
 

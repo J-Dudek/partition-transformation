@@ -11,6 +11,7 @@ function facts(overrides: Partial<NoteFacts>): NoteFacts {
     dots: 0,
     chord: 1,
     grace: false,
+    sourceMeasure: '1',
     ...overrides,
   };
 }

@@ -1,22 +1,26 @@
 /**
- * Brouillon de correction d'une partie en MusicXML (`score-partwise`) : hauteur, figure ou
- * suppression d'une note, faites dans le document lui-même pour que le fichier enregistré reste la
- * lecture d'Audiveris, corrigée là où le musicien l'a voulu. Chaque correction rend un nouveau
- * brouillon : l'éditeur garde les précédents pour annuler.
+ * Brouillon de correction d'une partie en MusicXML (`score-partwise`) : hauteur, figure, ajout ou
+ * suppression d'une note, d'un silence ou d'une mesure, faits dans le document lui-même pour que
+ * le fichier enregistré reste la lecture d'Audiveris, corrigée là où le musicien l'a voulu. Chaque
+ * correction rend un nouveau brouillon : l'éditeur garde les précédents pour annuler.
  *
  * Chaque note et chaque silence reçoit un identifiant (`id`), que Verovio reprend dans ses pages
- * SVG : c'est ainsi qu'une note touchée sur la gravure se retrouve dans le MusicXML. Le fichier
- * enregistré ne les garde pas.
+ * SVG : c'est ainsi qu'une note touchée sur la gravure se retrouve dans le MusicXML. Chaque mesure
+ * garde son numéro de départ (`source-number`), celui des cadres de l'original, même quand une
+ * mesure ajoutée décale la numérotation. Le fichier enregistré ne garde ni l'un ni l'autre.
  */
 
 import {
   Accidental,
   accidentalOf,
+  blankLike,
   chordOf,
   child,
   childrenNamed,
   degree,
   durationOf,
+  figureOf,
+  insertMeasureAfter,
   isAccidental,
   isNoteType,
   lengthIn,
@@ -29,8 +33,10 @@ import {
   pitchOf,
   promoteToHead,
   rebeam,
+  rebeamInserted,
   repitch,
   shiftNextBackup,
+  soundAs,
   staffMiddle,
   Step,
   STEPS,
@@ -57,7 +63,13 @@ export interface NoteFacts {
   chord: number;
   /** Petite note (appoggiature) : sans durée propre. */
   grace: boolean;
+  /** Numéro de la mesure dans la partition reçue (celui des cadres de l'original) ; `null` pour
+   * une mesure ajoutée. */
+  sourceMeasure: string | null;
 }
+
+/** Où ajouter une note ou un silence, par rapport à la note choisie et à son accord. */
+export type Placement = 'before' | 'after';
 
 /** Correction qui a fait disparaître ou déplacé la note choisie : celle à choisir ensuite. */
 export interface Revision {
@@ -68,6 +80,7 @@ export interface Revision {
 export class ScoreDraftError extends Error {}
 
 const ID_PREFIX = 'note-';
+const SOURCE = 'source-number';
 
 export class ScoreDraft {
   private readonly notes: Element[];
@@ -88,6 +101,9 @@ export class ScoreDraft {
     Array.from(document.getElementsByTagName('note')).forEach((note, index) =>
       note.setAttribute('id', `${ID_PREFIX}${index + 1}`),
     );
+    for (const measure of Array.from(document.getElementsByTagName('measure'))) {
+      measure.setAttribute(SOURCE, measure.getAttribute('number') ?? '');
+    }
     return new ScoreDraft(document);
   }
 
@@ -118,6 +134,7 @@ export class ScoreDraft {
       dots: childrenNamed(note, 'dot').length,
       chord: chordOf(note).length,
       grace: child(note, 'grace') !== null,
+      sourceMeasure: note.parentElement?.getAttribute(SOURCE) ?? null,
     };
   }
 
@@ -228,6 +245,82 @@ export class ScoreDraft {
     return { draft, selected };
   }
 
+  /**
+   * Ajoute une note de même hauteur (au milieu de la portée près d'un silence) ou un silence, de
+   * la même figure, avant ou après la note choisie et son accord, dans sa voix ; c'est lui qui est
+   * choisi ensuite. La mesure s'allonge d'autant, la voix suivante reste à sa place.
+   */
+  inserted(id: string, kind: 'note' | 'rest', placement: Placement): Revision {
+    let fresh: Element | null = null;
+    const draft = this.edit(id, (note) => {
+      const chord = chordOf(note);
+      const [head] = chord;
+      if (child(head, 'grace')) {
+        return;
+      }
+      const type = text(head, 'type');
+      const figure = isNoteType(type)
+        ? { type, dots: childrenNamed(head, 'dot').length }
+        : (figureOf(head) ?? { type: 'quarter' as const, dots: 0 });
+      fresh = blankLike(head);
+      if (placement === 'after') {
+        chord.at(-1)!.after(fresh);
+      } else {
+        head.before(fresh);
+      }
+      writeFigure(fresh, figure.type, figure.dots);
+      writeDuration(fresh, lengthIn(fresh, figure.type, figure.dots));
+      if (kind === 'note') {
+        const pitch = pitchOf(note);
+        const middle = staffMiddle(fresh);
+        soundAs(
+          fresh,
+          pitch ?? { step: STEPS[mod(middle, 7)], octave: Math.floor(middle / 7), alter: 0 },
+        );
+      }
+      shiftNextBackup(fresh, durationOf(fresh));
+      rebeamInserted(fresh);
+    });
+    return this.revised(draft, fresh, id);
+  }
+
+  /** Ajoute à l'accord de la note (ou à la note seule) une note une tierce au-dessus de la plus
+   * haute, de même figure. Sans effet sur un silence. */
+  withChordNote(id: string): Revision {
+    let fresh: Element | null = null;
+    const draft = this.edit(id, (note) => {
+      const chord = chordOf(note);
+      const [head] = chord;
+      const heights = chord.map(pitchOf).map((pitch) => pitch && degree(pitch.step, pitch.octave));
+      if (heights.includes(null) || child(head, 'grace')) {
+        return;
+      }
+      const target = Math.max(...(heights as number[])) + 2;
+      fresh = blankLike(head, true);
+      chord.at(-1)!.after(fresh);
+      const type = text(head, 'type');
+      if (isNoteType(type)) {
+        writeFigure(fresh, type, childrenNamed(head, 'dot').length);
+      }
+      writeDuration(fresh, durationOf(head));
+      const tuplet = child(head, 'time-modification');
+      if (tuplet) {
+        fresh.append(tuplet.cloneNode(true));
+      }
+      repitch(fresh, STEPS[mod(target, 7)], Math.floor(target / 7), null);
+    });
+    return this.revised(draft, fresh, id);
+  }
+
+  /** Ajoute après la mesure de la note une mesure vide, dans chaque partie ; sa pause est choisie. */
+  withMeasureAfter(id: string): Revision {
+    let fresh: Element | null = null;
+    const draft = this.edit(id, (note) => {
+      fresh = childrenNamed(insertMeasureAfter(note.parentElement!), 'note')[0] ?? null;
+    });
+    return this.revised(draft, fresh, id);
+  }
+
   /** MusicXML à graver dans le navigateur, avec les identifiants des notes. */
   engraving(): string {
     return new XMLSerializer().serializeToString(this.document);
@@ -237,6 +330,9 @@ export class ScoreDraft {
   file(): string {
     const copy = this.document.cloneNode(true) as XMLDocument;
     Array.from(copy.getElementsByTagName('note')).forEach((note) => note.removeAttribute('id'));
+    Array.from(copy.getElementsByTagName('measure')).forEach((measure) =>
+      measure.removeAttribute(SOURCE),
+    );
     return `<?xml version="1.0" encoding="UTF-8"?>\n${new XMLSerializer().serializeToString(copy)}`;
   }
 
@@ -244,7 +340,8 @@ export class ScoreDraft {
     return this.notes.find((note) => note.getAttribute('id') === id) ?? null;
   }
 
-  /** Copie du brouillon où `change` a corrigé la note ; le même brouillon si elle n'existe pas. */
+  /** Copie du brouillon où `change` a corrigé la note ; le même brouillon si elle n'existe pas.
+   * Les notes ajoutées reçoivent un identifiant neuf. */
   private edit(id: string, change: (note: Element) => void): ScoreDraft {
     const copy = new ScoreDraft(this.document.cloneNode(true) as XMLDocument);
     const note = copy.find(id);
@@ -252,6 +349,19 @@ export class ScoreDraft {
       return this;
     }
     change(note);
+    const notes = Array.from(copy.document.getElementsByTagName('note'));
+    let last = Math.max(
+      0,
+      ...notes.map((element) => Number(element.getAttribute('id')?.slice(ID_PREFIX.length)) || 0),
+    );
+    notes
+      .filter((element) => !element.hasAttribute('id'))
+      .forEach((element) => element.setAttribute('id', `${ID_PREFIX}${++last}`));
     return new ScoreDraft(copy.document);
+  }
+
+  /** Brouillon où une note a été ajoutée, choisie ensuite ; inchangé si rien ne l'a été. */
+  private revised(draft: ScoreDraft, added: Element | null, id: string): Revision {
+    return added ? { draft, selected: added.getAttribute('id') } : { draft: this, selected: id };
   }
 }

@@ -312,6 +312,52 @@ describe('NoteEditor', () => {
     expect(selection(element)).toBe('Mesure 1 · ronde · do 4');
   });
 
+  it('ajoute au clavier une note ou un silence après la note, de la même figure', async () => {
+    const { fixture, element } = await open({ measure: 1 });
+    const score = element.querySelector('.score')!;
+
+    press(score, '4');
+    press(score, '0');
+    await fixture.whenStable();
+    expect(selection(element)).toBe('Mesure 1 · demi-soupir');
+    expect(fill(element)).toBe('1 noire au lieu de 4 noires');
+
+    press(score, '+');
+    await fixture.whenStable();
+    expect(selection(element)).toBe('Mesure 1 · croche · si 3');
+
+    press(score, 'z', { ctrlKey: true });
+    await fixture.whenStable();
+    expect(selection(element)).toBe('Mesure 1 · demi-soupir');
+  });
+
+  it('ajoute une note à l’accord, une mesure, et une note avant un silence', async () => {
+    const { fixture, element } = await open({ measure: 1 });
+    const original = () =>
+      element.querySelector('app-original-pages [aria-live]')!.textContent!.trim();
+
+    button(element, 'Note à l’accord').click();
+    await fixture.whenStable();
+    expect(selection(element)).toBe('Mesure 1 · ronde · mi 4 (accord de 2 notes)');
+
+    button(element, 'Mesure après').click();
+    await fixture.whenStable();
+    expect(selection(element)).toBe('Mesure 2 · pause');
+    expect(original()).toBe('');
+
+    button(element, 'Note avant').click();
+    await fixture.whenStable();
+    expect(selection(element)).toBe('Mesure 2 · ronde · si 3');
+
+    // l'ancienne mesure 2, devenue 3, reste encadrée sur l'original
+    const go = element.querySelector<HTMLInputElement>('.goto input')!;
+    go.value = '3';
+    go.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    expect(selection(element)).toBe('Mesure 3 · blanche · fa 4');
+    expect(original()).toContain('Mesure 2 encadrée, page 1');
+  });
+
   it('fait écouter la mesure de la note choisie', async () => {
     const { fixture, element } = await open();
 

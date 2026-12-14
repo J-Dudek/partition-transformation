@@ -104,6 +104,7 @@ describe('ScoreDraft', () => {
       dots: 0,
       chord: 2,
       grace: false,
+      sourceMeasure: '1',
     });
     expect(draft.facts('inconnue')).toBeNull();
   });
@@ -328,6 +329,170 @@ describe('ScoreDraft', () => {
         'F5:eighth/1 [begin]',
         'G5:eighth/1 [end]',
       ]);
+    });
+  });
+
+  describe('ajout', () => {
+    const beam = (value: string) => `<beam number="1">${value}</beam>`;
+    const QUARTERS = note('C5', 2, 'quarter') + note('D5', 2, 'quarter') + note('E5', 4, 'half');
+
+    it('ajoute après la note une note de même hauteur et de même figure, et la choisit', () => {
+      const draft = ScoreDraft.parse(score([QUARTERS]));
+
+      const { draft: longer, selected } = draft.inserted('note-2', 'note', 'after');
+
+      expect(summary(longer.file())).toEqual([
+        'C5:quarter/2',
+        'D5:quarter/2',
+        'D5:quarter/2',
+        'E5:half/4',
+      ]);
+      expect(selected).toBe('note-4');
+      expect(longer.ids()).toEqual(['note-1', 'note-2', 'note-4', 'note-3']);
+      expect(longer.fill('note-4')).toMatchObject({ actual: 5 });
+      expect(element(longer.file(), 'voice').map((voice) => voice.textContent)).toEqual([
+        '1',
+        '1',
+        '1',
+        '1',
+      ]);
+    });
+
+    it('ajoute un silence avant la note, et des identifiants toujours neufs', () => {
+      const draft = ScoreDraft.parse(score([QUARTERS]));
+
+      const once = draft.inserted('note-2', 'rest', 'before');
+      const twice = once.draft.inserted('note-3', 'rest', 'before');
+
+      expect(summary(twice.draft.file())).toEqual([
+        'C5:quarter/2',
+        'R:quarter/2',
+        'D5:quarter/2',
+        'R:half/4',
+        'E5:half/4',
+      ]);
+      expect([once.selected, twice.selected]).toEqual(['note-4', 'note-5']);
+    });
+
+    it('ajoute après tout l’accord, pas dedans', () => {
+      const chord =
+        note('C5', 2, 'quarter') + note('E5', 2, 'quarter').replace('<pitch>', '<chord/><pitch>');
+      const draft = ScoreDraft.parse(score([chord + note('G5', 4, 'half')]));
+
+      const { draft: longer } = draft.inserted('note-1', 'rest', 'after');
+
+      expect(summary(longer.file())).toEqual([
+        'C5:quarter/2',
+        '+E5:quarter/2',
+        'R:quarter/2',
+        'G5:half/4',
+      ]);
+    });
+
+    it('suit l’armure et les altérations de la mesure, et met une note au milieu de la portée après un silence', () => {
+      const key = ATTRIBUTES.replace('<fifths>0</fifths>', '<fifths>1</fifths>');
+      const draft = ScoreDraft.parse(score([note('F#5', 2, 'quarter') + rest(2, 'quarter')], key));
+
+      const sharp = draft.inserted('note-1', 'note', 'after').draft;
+      const middle = draft.inserted('note-2', 'note', 'after').draft;
+
+      expect(sharp.facts('note-3')?.pitch).toEqual({ step: 'F', octave: 5, alter: 1 });
+      expect(element(sharp.file(), 'accidental')).toHaveLength(0);
+      expect(middle.facts('note-3')?.pitch).toEqual({ step: 'B', octave: 4, alter: 0 });
+    });
+
+    it('lie une note ajoutée au milieu d’un groupe de croches, et coupe le groupe pour un silence', () => {
+      const draft = ScoreDraft.parse(
+        score([
+          note('C5', 1, 'eighth', beam('begin')) +
+            note('D5', 1, 'eighth', beam('end')) +
+            note('E5', 6, 'half', '<dot/>'),
+        ]),
+      );
+
+      expect(summary(draft.inserted('note-1', 'note', 'after').draft.file()).slice(0, 3)).toEqual([
+        'C5:eighth/1 [begin]',
+        'C5:eighth/1 [continue]',
+        'D5:eighth/1 [end]',
+      ]);
+      expect(summary(draft.inserted('note-1', 'rest', 'after').draft.file()).slice(0, 3)).toEqual([
+        'C5:eighth/1',
+        'R:eighth/1',
+        'D5:eighth/1',
+      ]);
+    });
+
+    it('allonge le retour en arrière de la voix suivante', () => {
+      const draft = ScoreDraft.parse(
+        score([
+          note('C5', 4, 'half') +
+            '<backup><duration>4</duration></backup>' +
+            rest(4, 'half').replace('<voice>1</voice>', '<voice>2</voice>'),
+        ]),
+      );
+
+      const { draft: longer } = draft.inserted('note-1', 'note', 'after');
+
+      expect(element(longer.file(), 'backup')[0].textContent).toContain('8');
+      expect(element(longer.file(), 'voice').map((voice) => voice.textContent)).toEqual([
+        '1',
+        '1',
+        '2',
+      ]);
+    });
+
+    it('ajoute à l’accord une note une tierce au-dessus de la plus haute', () => {
+      const draft = ScoreDraft.parse(score([QUARTERS]));
+
+      const { draft: chord, selected } = draft.withChordNote('note-2');
+
+      expect(summary(chord.file()).slice(1, 3)).toEqual(['D5:quarter/2', '+F5:quarter/2']);
+      expect(chord.facts(selected!)?.chord).toBe(2);
+      expect(chord.fill('note-1')).toMatchObject({ actual: 4 });
+      expect(draft.withChordNote('inconnue').draft).toBe(draft);
+    });
+
+    it('n’ajoute pas de note à un silence', () => {
+      const draft = ScoreDraft.parse(score([rest(8, 'whole')]));
+      expect(draft.withChordNote('note-1')).toEqual({ draft, selected: 'note-1' });
+    });
+
+    it('ajoute une mesure vide après celle de la note, et renumérote les suivantes', () => {
+      const draft = ScoreDraft.parse(
+        score([note('C5', 8, 'whole'), note('D5', 8, 'whole'), note('E5', 8, 'whole')]),
+      );
+
+      const { draft: longer, selected } = draft.withMeasureAfter('note-1');
+
+      const measures = element(longer.file(), 'measure');
+      expect(measures.map((measure) => measure.getAttribute('number'))).toEqual([
+        '1',
+        '2',
+        '3',
+        '4',
+      ]);
+      expect(summary(longer.file())).toEqual(['C5:whole/8', 'R:/8', 'D5:whole/8', 'E5:whole/8']);
+      expect(measures[1].querySelector('rest')?.getAttribute('measure')).toBe('yes');
+      expect(longer.facts(selected!)).toMatchObject({ measure: '2', sourceMeasure: null });
+      expect(longer.facts('note-2')).toMatchObject({ measure: '3', sourceMeasure: '2' });
+      expect(longer.file()).not.toContain('source');
+    });
+
+    it('donne à la mesure ajoutée la durée du chiffrage en vigueur, dans chaque partie', () => {
+      const threeFour = ATTRIBUTES.replace('<beats>4</beats>', '<beats>3</beats>');
+      const part = (pitch: string) =>
+        `<measure number="1"><attributes>${threeFour}</attributes>${note(pitch, 6, 'half', '<dot/>')}</measure>`;
+      const twoParts = score([]).replace(
+        /<part-list>.*<\/part>/s,
+        '<part-list><score-part id="P1"/><score-part id="P2"/></part-list>' +
+          `<part id="P1">${part('C5')}</part><part id="P2">${part('E4')}</part>`,
+      );
+
+      const longer = ScoreDraft.parse(twoParts).withMeasureAfter('note-1').draft;
+
+      expect(element(longer.file(), 'measure')).toHaveLength(4);
+      expect(summary(longer.file())).toEqual(['C5:half./6', 'R:/6', 'E4:half./6', 'R:/6']);
+      expect(longer.unfilled()).toEqual([]);
     });
   });
 });

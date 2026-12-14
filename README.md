@@ -33,10 +33,11 @@ Quand la reconnaissance reste fautive, le membre corrige les notes sur le site :
 notes » (ou « Corriger » à côté d'une anomalie, sur sa mesure) ouvre en plein écran la gravure à
 côté de l'original. On touche une note, puis on change son nom (do → ré), son octave, son
 altération ou sa figure (blanche → ronde, pointée ou non), on la retire d'un accord ou on la
-remplace par un silence ; au clavier, les touches de MuseScore (flèches, 7 ronde… 2 triple croche,
-point, Suppr, Ctrl+Z). Chaque correction regrave la partie dans le navigateur, les mesures dont la
+remplace par un silence, ou on ajoute à côté une note, un silence (avant ou après, de la même
+figure), une note à l'accord ou une mesure vide ; au clavier, les touches de MuseScore (flèches,
+7 ronde… 2 triple croche, point, + note après, 0 silence après, Suppr, Ctrl+Z). Chaque correction regrave la partie dans le navigateur, les mesures dont la
 durée ne tombe pas juste restent en rouge, et la mesure de la note est encadrée sur l'original.
-Pour le reste (mesure manquante, voix, liaisons…), il corrige le MusicXML téléchargé dans MuseScore
+Pour le reste (voix, liaisons, nuances…), il corrige le MusicXML téléchargé dans MuseScore
 et le renvoie (« Remplacer par un MusicXML corrigé », `.musicxml` ou `.mxl`). Dans les deux cas, la
 partie est contrôlée et regravée avec le même en-tête et les mêmes réglages, sans nouvelle
 reconnaissance. Une partie déjà publiée se corrige de même : le catalogue garde l'ancienne jusqu'à
