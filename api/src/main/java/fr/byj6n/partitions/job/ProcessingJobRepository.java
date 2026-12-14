@@ -16,6 +16,9 @@ interface ProcessingJobRepository extends JpaRepository<ProcessingJob, UUID> {
     /** Traitements du plus récent au plus ancien, les parties d'un même fichier dans leur ordre. */
     List<ProcessingJob> findBySubmittedByOrderByCreatedAtDescPartNumberAsc(UUID submittedBy, Limit limit);
 
+    /** Dépôts de tous les membres, sans les essais sans compte, dans le même ordre. */
+    List<ProcessingJob> findBySubmittedByIsNotNullOrderByCreatedAtDescPartNumberAsc(Limit limit);
+
     /** Parties de ces fichiers déposés, chacune dans leur ordre. */
     List<ProcessingJob> findBySourcePathInOrderByPartNumberAsc(Collection<String> sourcePaths);
 

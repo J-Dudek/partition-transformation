@@ -2,9 +2,12 @@ package fr.byj6n.partitions.member;
 
 import fr.byj6n.partitions.common.ApiException;
 import java.time.Clock;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,6 +37,11 @@ public class MemberService {
     /** Membre encore actif, pour lui écrire. */
     public Optional<MemberIdentity> findActive(UUID id) {
         return members.findById(id).filter(Member::isActive).map(MemberIdentity::from);
+    }
+
+    /** Nom affiché de chacun de ces membres, actifs ou non. */
+    public Map<UUID, String> displayNames(Collection<UUID> ids) {
+        return members.findAllById(ids).stream().collect(Collectors.toMap(Member::getId, Member::getDisplayName));
     }
 
     public boolean exists(String email) {

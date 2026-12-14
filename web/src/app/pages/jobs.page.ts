@@ -47,6 +47,9 @@ import { ConfirmButton } from '../shared/confirm-button';
                   <th scope="col">Partition</th>
                   <th scope="col">État</th>
                   <th scope="col">Déposée</th>
+                  @if (isAdmin()) {
+                    <th scope="col">Par</th>
+                  }
                   <th scope="col"><span class="j6n-sr-only">Actions</span></th>
                 </tr>
               </thead>
@@ -70,6 +73,9 @@ import { ConfirmButton } from '../shared/confirm-button';
                       }
                     </td>
                     <td data-label="Déposée">{{ date(job.createdAt) }}</td>
+                    @if (isAdmin()) {
+                      <td data-label="Par">{{ job.submitterName }}</td>
+                    }
                     <td class="actions">
                       @if (deletable(job)) {
                         <app-confirm-button

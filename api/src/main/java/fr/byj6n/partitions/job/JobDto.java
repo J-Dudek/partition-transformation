@@ -16,6 +16,7 @@ import org.jspecify.annotations.Nullable;
  * @param partNumber rang de la partie dans le fichier déposé, à partir de 1
  * @param fileParts parties tirées du même fichier, celle-ci comprise, dans leur ordre, avec leur état
  *     pour agir sur toutes à la fois (publier, télécharger, supprimer)
+ * @param submitterName nom affiché du membre qui a déposé la partition ; absent pour un essai sans compte
  */
 public record JobDto(
         UUID id,
@@ -31,7 +32,8 @@ public record JobDto(
         @Nullable Instant finishedAt,
         @Nullable UUID partId,
         int partNumber,
-        List<FilePart> fileParts) {
+        List<FilePart> fileParts,
+        @Nullable String submitterName) {
 
     /**
      * @param label libellé de la partie, une fois reconnue

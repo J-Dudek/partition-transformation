@@ -87,6 +87,7 @@ export function job(overrides: Partial<Job> = {}): Job {
     finishedAt: null,
     partId: null,
     notifyByEmail: false,
+    submitterName: 'Léa – clarinette',
     partNumber: 1,
     fileParts: [filePart()],
     ...overrides,

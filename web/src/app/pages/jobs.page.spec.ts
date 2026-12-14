@@ -10,12 +10,12 @@ import { JobsPage } from './jobs.page';
 describe('JobsPage', () => {
   const service = { list: vi.fn(), delete: vi.fn() };
 
-  async function open() {
+  async function open({ admin = false } = {}) {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
         { provide: JobsService, useValue: service },
-        { provide: AuthService, useValue: { isAdmin: signal(false) } },
+        { provide: AuthService, useValue: { isAdmin: signal(admin) } },
         { provide: POLL_INTERVAL, useValue: 5 },
       ],
     });
@@ -55,6 +55,28 @@ describe('JobsPage', () => {
     });
     expect(element.textContent).toContain('Marche');
     expect(element.textContent).toContain('Trompette Sib 2');
+  });
+
+  it('montre à un administrateur tous les dépôts, avec leur auteur', async () => {
+    service.list.mockResolvedValue([
+      job({ id: 'a', submitterName: 'Léa – clarinette' }),
+      job({ id: 'b', submitterName: 'Karim – soubassophone' }),
+    ]);
+    const { element } = await open({ admin: true });
+
+    expect(element.querySelector('h1')?.textContent).toContain('Tous les dépôts');
+    const authors = [...element.querySelectorAll('td[data-label="Par"]')].map((cell) =>
+      cell.textContent?.trim(),
+    );
+    expect(authors).toEqual(['Léa – clarinette', 'Karim – soubassophone']);
+  });
+
+  it('ne répète pas son nom à un musicien', async () => {
+    service.list.mockResolvedValue([job()]);
+    const { element } = await open();
+
+    expect(element.querySelector('h1')?.textContent).toContain('Mes dépôts');
+    expect(element.querySelector('td[data-label="Par"]')).toBeNull();
   });
 
   it('supprime un dépôt après confirmation et met la liste à jour', async () => {
