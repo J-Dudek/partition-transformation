@@ -19,8 +19,9 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 /**
- * Correction : le musicien remplace la lecture d'Audiveris par le MusicXML corrigé dans MuseScore ;
- * le worker le contrôle et le grave, sans nouvelle reconnaissance, avant la publication.
+ * Correction : le musicien remplace la lecture d'Audiveris par un MusicXML corrigé (dans MuseScore ou
+ * l'éditeur de notes du site) ; le worker le contrôle et le grave, sans nouvelle reconnaissance, avant
+ * comme après la publication.
  */
 class JobCorrectionTest extends ApiTest {
 
@@ -126,17 +127,30 @@ class JobCorrectionTest extends ApiTest {
     }
 
     @Test
-    void une_partie_publiee_ne_se_corrige_plus() {
+    void une_partie_publiee_se_corrige_et_le_catalogue_suit_sa_nouvelle_gravure() {
         UUID id = submitted(lea, Map.of());
         fixtures.succeed(id);
-        assertThat(publish(lea, id)).hasStatus(HttpStatus.CREATED);
+        MvcTestResult published = publish(lea, id);
+        String part = read(published, "$.id");
+        String piece = read(published, "$.pieceId");
 
-        assertThat(correct(lea, id, "partie.mxl", MXL))
-                .hasStatus(HttpStatus.CONFLICT)
+        assertThat(correct(lea, id, "partie.mxl", MXL)).hasStatus(HttpStatus.ACCEPTED);
+
+        assertThat(queue(id)).containsEntry("kind", "CORRECT");
+        // le catalogue sert la partie précédente pendant la correction
+        assertThat(mvc.get().uri(ApiPaths.PARTS + "/" + part + "/pdf").cookie(lea))
+                .hasStatusOk();
+        // le worker grave la partie corrigée, cette fois sur trois pages verticales
+        jdbc.sql("""
+                UPDATE processing_job
+                   SET status = 'SUCCEEDED',
+                       result = jsonb_set(result, '{engravings,portrait,page_count}', '3')
+                 WHERE id = ?
+                """).param(id).update();
+        assertThat(mvc.get().uri(ApiPaths.PIECES + "/" + piece).cookie(lea))
                 .bodyJson()
-                .extractingPath("$.detail")
-                .isEqualTo(JobService.PUBLISHED);
-        assertThat(queue(id)).containsEntry("kind", "PROCESS");
+                .extractingPath("$.parts[0].pageCounts.portrait")
+                .isEqualTo(3);
     }
 
     @Test

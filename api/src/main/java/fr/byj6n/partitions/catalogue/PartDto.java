@@ -1,5 +1,6 @@
 package fr.byj6n.partitions.catalogue;
 
+import fr.byj6n.partitions.job.JobResult;
 import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -16,14 +17,17 @@ public record PartDto(
     /** Nombre de pages du PDF dans chaque sens. */
     public record PageCounts(int portrait, int landscape) {}
 
-    static PartDto from(Part part) {
+    /** @param result dernier résultat du traitement de la partie : celui des PDF servis */
+    static PartDto from(Part part, JobResult result) {
         return new PartDto(
                 part.getId(),
                 part.getPiece().getId(),
                 part.getLabel(),
                 part.getInstrument(),
                 part.getPupitre(),
-                new PageCounts(part.getPortraitPageCount(), part.getLandscapePageCount()),
+                new PageCounts(
+                        result.engravings().portrait().pageCount(),
+                        result.engravings().landscape().pageCount()),
                 part.getCreatedAt());
     }
 }

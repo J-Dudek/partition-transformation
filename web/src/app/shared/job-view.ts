@@ -560,7 +560,7 @@ export class JobView {
   readonly retryLink = input.required<string>();
   /** La mise en page peut encore être réglée (pas une fois la partie publiée). */
   readonly editable = input(false);
-  /** La lecture d'Audiveris peut être remplacée par un MusicXML corrigé (membre, avant publication). */
+  /** La lecture d'Audiveris peut être remplacée par un MusicXML corrigé (membre, publiée ou non). */
   readonly correctable = input(false);
   /** Le membre a demandé un courriel à la fin du traitement. */
   readonly notifyByEmail = input(false);

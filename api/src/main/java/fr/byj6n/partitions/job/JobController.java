@@ -82,7 +82,7 @@ class JobController {
         return jobs.engrave(me, id, request);
     }
 
-    /** Remplace la lecture d'Audiveris par le MusicXML corrigé dans MuseScore, avant publication. */
+    /** Remplace la lecture d'Audiveris par un MusicXML corrigé, avant comme après la publication. */
     @PostMapping(path = ApiPaths.JOBS + "/{id}/musicxml", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.ACCEPTED)
     JobDto correct(@CurrentMember MemberIdentity me, @PathVariable UUID id, @RequestPart("file") MultipartFile file) {

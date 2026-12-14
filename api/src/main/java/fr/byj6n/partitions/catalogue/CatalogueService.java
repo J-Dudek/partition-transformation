@@ -90,17 +90,9 @@ public class CatalogueService {
         Piece piece = pieces.findByIdentity(metadata.title(), metadata.composer())
                 .orElseGet(() -> pieces.save(
                         new Piece(metadata.title(), metadata.composer(), metadata.arranger(), actor.id(), now)));
-        Part part = parts.saveAndFlush(new Part(
-                piece,
-                job,
-                metadata.instrument(),
-                metadata.pupitre(),
-                metadata.partLabel(),
-                result.engravings().portrait().pageCount(),
-                result.engravings().landscape().pageCount(),
-                actor.id(),
-                now));
-        return PartDto.from(part);
+        Part part = parts.saveAndFlush(
+                new Part(piece, job, metadata.instrument(), metadata.pupitre(), metadata.partLabel(), actor.id(), now));
+        return PartDto.from(part, result);
     }
 
     public List<PieceSummary> search(@Nullable String query) {
@@ -111,7 +103,7 @@ public class CatalogueService {
         Piece piece = pieces.findById(id).orElseThrow(() -> ApiException.notFound(PIECE_NOT_FOUND));
         List<PartDto> ordered = parts.findByPieceId(id).stream()
                 .sorted(instrumentOrder())
-                .map(PartDto::from)
+                .map(part -> PartDto.from(part, jobs.lastResult(part.getJob())))
                 .toList();
         return new PieceDto(piece.getId(), piece.getTitle(), piece.getComposer(), piece.getArranger(), ordered);
     }

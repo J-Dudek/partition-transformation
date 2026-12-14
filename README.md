@@ -31,7 +31,9 @@ est surlignée, et un appui sur une mesure fait écouter à partir d'elle. Une f
 rythme faux s'entend plus vite qu'il ne se voit.
 Quand la reconnaissance reste fautive, le membre corrige le MusicXML téléchargé dans MuseScore et
 le renvoie (« Remplacer par un MusicXML corrigé », `.musicxml` ou `.mxl`) : la partie est contrôlée
-et regravée avec le même en-tête et les mêmes réglages, sans nouvelle reconnaissance.
+et regravée avec le même en-tête et les mêmes réglages, sans nouvelle reconnaissance. Une partie
+déjà publiée se corrige de même : le catalogue garde l'ancienne jusqu'à ce que la nouvelle soit
+gravée.
 Le membre qui dépose peut demander un courriel à la fin du traitement : il ferme la page et
 revient par le lien quand la partition est prête (ou que le traitement a échoué).
 À côté de chaque PDF, un bouton de partage le confie au menu de partage du téléphone ou de

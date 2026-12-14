@@ -341,11 +341,12 @@ describe('JobPage', () => {
     expect(element.textContent).toContain('Télécharger le PDF vertical');
   });
 
-  it('ne propose plus d’ajuster une partie publiée', async () => {
+  it('ne propose plus d’ajuster une partie publiée, mais la corrige encore', async () => {
     service.get.mockResolvedValue(job({ status: 'SUCCEEDED', result: result(), partId: 'part-1' }));
     const { element } = await open();
     expect(element.textContent).not.toContain('Ajuster la mise en page');
-    expect(element.textContent).not.toContain('Remplacer par un MusicXML corrigé');
+    expect(element.textContent).toContain('Remplacer par un MusicXML corrigé');
+    expect(element.textContent).toContain('Une correction des notes l’y remplace');
   });
 
   it('remplace la lecture par le MusicXML corrigé puis suit sa gravure', async () => {

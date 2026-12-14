@@ -77,7 +77,7 @@ type StepState = 'done' | 'current' | 'failed' | 'todo';
           [job]="job"
           [files]="files()"
           [editable]="!job.partId"
-          [correctable]="!job.partId"
+          [correctable]="true"
           [notifyByEmail]="job.notifyByEmail"
           retryLink="/depots/nouveau"
           (engrave)="engrave($event)"
@@ -85,7 +85,10 @@ type StepState = 'done' | 'current' | 'failed' | 'todo';
         >
           @if (job.result; as result) {
             @if (job.partId) {
-              <p>Cette partie est publiée au catalogue.</p>
+              <p>
+                Cette partie est publiée au catalogue. Une correction des notes l’y remplace dès
+                qu’elle est gravée.
+              </p>
               <a class="j6n-btn j6n-btn--pine j6n-btn--block" routerLink="/catalogue"
                 >Voir le catalogue</a
               >

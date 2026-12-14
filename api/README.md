@@ -78,7 +78,8 @@ par champ pour les saisies invalides.
 
 Chaque partie est gravée en A5 vertical et en A5 horizontal : `…/pdf?orientation=portrait`
 (par défaut) ou `?orientation=landscape`, servis sous « Titre - Partie (vertical).pdf » ou
-« (horizontal) ». Une partie publiée donne son nombre de pages dans chaque sens (`pageCounts`).
+« (horizontal) ». Une partie publiée donne son nombre de pages dans chaque sens (`pageCounts`),
+lu dans le dernier résultat de son traitement : il suit une correction faite après la publication.
 
 Les requêtes qui modifient quelque chose portent le jeton CSRF : cookie `XSRF-TOKEN`, renvoyé
 dans l'en-tête `X-XSRF-TOKEN`, ce que fait Angular de lui-même.
@@ -107,8 +108,10 @@ l'expiration d'un essai, ne change pas.
 Un membre peut remplacer la lecture d'Audiveris par le MusicXML corrigé dans MuseScore
 (`.musicxml`, `.xml` ou `.mxl`, 400 sinon). L'API le range à `results/<id>/correction` et remet le
 job en file (`kind = 'CORRECT'`, `reengraving` vrai) ; le worker le contrôle et le grave avec
-l'en-tête et les derniers réglages, puis `result.corrected` passe à vrai. Mêmes conditions (409)
-et même repli en cas d'échec que la regravure ; `kind` dit laquelle des deux a échoué.
+l'en-tête et les derniers réglages, puis `result.corrected` passe à vrai. Une partie publiée se
+corrige aussi : le catalogue sert les fichiers du job, regravés sur place, et garde la partie
+précédente jusqu'à la fin de la correction. Sinon mêmes conditions (409) et même repli en cas
+d'échec que la regravure ; `kind` dit laquelle des deux a échoué.
 
 ### Essai sans compte
 

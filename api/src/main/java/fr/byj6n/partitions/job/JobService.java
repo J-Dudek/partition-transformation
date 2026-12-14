@@ -207,11 +207,22 @@ public class JobService {
 
     /** Résultat d'un traitement réussi ; refusé tant qu'il n'est pas terminé. */
     public JobResult result(ProcessingJob job) {
-        String result = job.getResult();
-        if (job.getStatus() != JobStatus.SUCCEEDED || result == null) {
+        if (job.getStatus() != JobStatus.SUCCEEDED) {
             throw ApiException.conflict(NOT_READY);
         }
-        return worker.read(result, JobResult.class);
+        return lastResult(job);
+    }
+
+    /**
+     * Dernier résultat d'un traitement qui a réussi, y compris pendant sa regravure ou sa correction :
+     * celui des fichiers servis à cet instant.
+     */
+    public JobResult lastResult(ProcessingJob job) {
+        JobResult result = readResult(job);
+        if (result == null) {
+            throw ApiException.conflict(NOT_READY);
+        }
+        return result;
     }
 
     /**
@@ -262,17 +273,15 @@ public class JobService {
 
     /**
      * Remplace la lecture d'Audiveris par le MusicXML corrigé du musicien : le worker le contrôle et le
-     * grave, sans nouvelle reconnaissance. Mêmes conditions que la regravure ; le fichier n'est rangé
-     * que si la demande est acceptée, et la notification du worker attend la fin de la transaction.
+     * grave, sans nouvelle reconnaissance. Refusé tant que la partition n'est pas prête ; une partie
+     * publiée se corrige aussi, le catalogue servant ses fichiers. Le fichier n'est rangé que si la
+     * demande est acceptée, et la notification du worker attend la fin de la transaction.
      */
     @Transactional
     public JobDto correct(MemberIdentity actor, UUID id, MultipartFile file) {
         ProcessingJob job = findVisible(actor, id);
         if (file.isEmpty() || !isMusicXml(file.getOriginalFilename())) {
             throw ApiException.badRequest(NOT_MUSICXML);
-        }
-        if (!publications.partIdsByJob(List.of(id)).isEmpty()) {
-            throw ApiException.conflict(PUBLISHED);
         }
         if (jobs.requestRevision(id, JobKind.CORRECT.name(), null) == 0) {
             throw ApiException.conflict(NOT_CORRECTABLE);

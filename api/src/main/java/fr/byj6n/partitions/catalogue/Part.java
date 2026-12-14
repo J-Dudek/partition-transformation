@@ -14,7 +14,10 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 
-/** Partie d'un instrument et d'un pupitre ; ses fichiers sont ceux du traitement dont elle est issue. */
+/**
+ * Partie d'un instrument et d'un pupitre ; ses fichiers, et donc leur nombre de pages, sont ceux du
+ * traitement dont elle est issue, corrigé ou non depuis sa publication.
+ */
 @Entity
 @Table(name = "part")
 class Part extends AssignedIdEntity {
@@ -34,12 +37,6 @@ class Part extends AssignedIdEntity {
 
     private String label;
 
-    @JdbcTypeCode(SqlTypes.SMALLINT)
-    private int portraitPageCount;
-
-    @JdbcTypeCode(SqlTypes.SMALLINT)
-    private int landscapePageCount;
-
     private Instant createdAt;
 
     private UUID createdBy;
@@ -52,8 +49,6 @@ class Part extends AssignedIdEntity {
             @Nullable String instrument,
             @Nullable Integer pupitre,
             String label,
-            int portraitPageCount,
-            int landscapePageCount,
             UUID createdBy,
             Instant createdAt) {
         super(UUID.randomUUID());
@@ -62,8 +57,6 @@ class Part extends AssignedIdEntity {
         this.instrument = instrument;
         this.pupitre = pupitre;
         this.label = label;
-        this.portraitPageCount = portraitPageCount;
-        this.landscapePageCount = landscapePageCount;
         this.createdBy = createdBy;
         this.createdAt = createdAt;
     }
@@ -88,14 +81,6 @@ class Part extends AssignedIdEntity {
 
     String getLabel() {
         return label;
-    }
-
-    int getPortraitPageCount() {
-        return portraitPageCount;
-    }
-
-    int getLandscapePageCount() {
-        return landscapePageCount;
     }
 
     Instant getCreatedAt() {
