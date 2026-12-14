@@ -40,6 +40,20 @@ Une **regravure** (`kind = 'ENGRAVE'`, demandée par le musicien avant publicati
 et les PDF sont refaits. Elle passe avant les autres jobs. En cas d'échec, le job redevient
 `SUCCEEDED` avec la gravure précédente et le message d'erreur.
 
+Une **correction** (`kind = 'CORRECT'`) remplace la lecture d'Audiveris par le MusicXML corrigé
+du musicien, rangé par l'API à `results/<job>/correction` (en clair ou `.mxl`) :
+`pipeline.process.correct` le contrôle (`validate`, sans les réparations de lecture : le fichier
+du musicien fait foi) puis le grave avec l'en-tête et les réglages
+de la partie, sans reconnaissance ni transposition (la partie est déjà écrite pour son
+instrument). `partie.musicxml`, les PDF, `issues`, `needs_review` et `engravings` sont remplacés,
+et `corrected` passe à vrai. Même priorité et même repli en cas d'échec qu'une regravure.
+
+Le résultat donne aussi, sous `measures`, le cadre de chaque mesure sur les pages originales
+(fractions de la page) : `omr.read_layouts` lit dans le projet Audiveris (`.omr`) les bords des
+mesures et les lignes de portée de chaque image, et `locate.locate_measures` les apparie aux
+mesures de la partie, dans l'ordre de lecture, en ne gardant que les portées de l'instrument d'un
+conducteur. Faute d'autant de mesures de part et d'autre, la liste est vide.
+
 La mise en page (`pipeline/layout.py`) a un double dans l'interface, pour l'aperçu :
 `web/src/app/core/engraving.ts` reprend la préparation de la partie (`engraving_source`), et les
 options de Verovio lui parviennent par `contracts/engraving.json`. Toute modification de l'un

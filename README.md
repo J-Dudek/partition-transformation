@@ -5,7 +5,8 @@ téléphone), l'application **reconnaît la musique**, la **contrôle**, la **re
 vertical et en horizontal, en occupant au mieux la page (en-tête sur une ligne : titre, compositeur,
 instrument et pupitre),
 peut la **transposer** pour un autre instrument, puis la range dans un **catalogue réservé aux
-membres**, où chacun télécharge le sens qui convient à sa lyre. Avant de publier, on peut
+membres** : la liste des morceaux, puis pour chacun ses parties rangées par instrument et par
+voix, où chacun télécharge le sens qui convient à sa lyre. Avant de publier, on peut
 **ajuster la mise en page** (taille de la musique, espace entre les lignes, mesures par ligne) avec
 un aperçu fidèle dans le navigateur. Accès par invitation et connexion
 par lien magique, sans mot de passe. Sans compte, on peut aussi **essayer** sur une partition :
@@ -23,7 +24,29 @@ instruments par système) donne de même une partie par instrument. Depuis l'une
 les publier toutes d'un coup, télécharger leurs PDF en une archive ZIP ou supprimer le fichier
 entier.
 La page de relecture compare en plein écran la gravure et l'original (redressé, découpé à la
-partie), côte à côte ; Échap ou « Quitter » ramène à la page.
+partie), côte à côte ; Échap ou « Quitter » ramène à la page. « Voir sur l'original », à côté d'une
+anomalie, y ouvre la page où se trouve la mesure signalée, encadrée (place des mesures lue dans le
+projet Audiveris ; rien n'est encadré quand elle n'est pas certaine).
+L'aperçu des notes reconnues s'écoute (Web Audio, au tempo écrit ou plus lent) : la mesure jouée
+est surlignée, et un appui sur une mesure fait écouter à partir d'elle. Une fausse note ou un
+rythme faux s'entend plus vite qu'il ne se voit.
+Quand la reconnaissance reste fautive, le membre corrige les notes sur le site : « Corriger les
+notes » (ou « Corriger » à côté d'une anomalie, sur sa mesure) ouvre en plein écran la gravure à
+côté de l'original. On touche une note, puis on change son nom (do → ré), son octave, son
+altération ou sa figure (blanche → ronde, pointée ou non), on la retire d'un accord ou on la
+remplace par un silence, ou on ajoute à côté une note, un silence (avant ou après, de la même
+figure), une note à l'accord ou une mesure vide ; au clavier, les touches de MuseScore (flèches,
+7 ronde… 2 triple croche, point, + note après, 0 silence après, Suppr, Ctrl+Z). Chaque correction regrave la partie dans le navigateur, les mesures dont la
+durée ne tombe pas juste restent en rouge, et la mesure de la note est encadrée sur l'original.
+Pour le reste (voix, liaisons, nuances…), il corrige le MusicXML téléchargé dans MuseScore
+et le renvoie (« Remplacer par un MusicXML corrigé », `.musicxml` ou `.mxl`). Dans les deux cas, la
+partie est contrôlée et regravée avec le même en-tête et les mêmes réglages, sans nouvelle
+reconnaissance. Une partie déjà publiée se corrige de même : le catalogue garde l'ancienne jusqu'à
+ce que la nouvelle soit gravée.
+Le membre qui dépose peut demander un courriel à la fin du traitement : il ferme la page et
+revient par le lien quand la partition est prête (ou que le traitement a échoué).
+À côté de chaque PDF, un bouton de partage le confie au menu de partage du téléphone ou de
+l'ordinateur (WhatsApp, courriel…) : c'est le fichier qui part, pas un lien réservé aux membres.
 
 ## Architecture
 
@@ -93,7 +116,7 @@ le fichier et génère `DB_PASSWORD` s'ils manquent. Le reste est propre au post
 | Service   | Adresse                     | Rôle                                                         |
 | --------- | --------------------------- | ------------------------------------------------------------ |
 | interface | http://localhost:8088       | connexion avec `ADMIN_EMAIL`                                 |
-| Mailpit   | http://localhost:8025       | e-mails capturés (liens de connexion, invitations)           |
+| Mailpit   | http://localhost:8025       | e-mails capturés (connexion, invitations, fins de traitement) |
 | API       | http://localhost:8080       | pour `cd web && npm start` : interface rechargée à chaud sur :4200 |
 | base      | localhost:5432              | base et utilisateur `partitions`, mot de passe `DB_PASSWORD` |
 
@@ -202,10 +225,9 @@ Audiveris occupe à lui seul les deux cœurs du DS220+.
 **Plus tard**
 
 - Notifications en direct (`LISTEN processing_job_done` → SSE) au lieu du rafraîchissement
-  toutes les 3 s ; e-mail au déposant quand sa partie est prête.
+  toutes les 3 s.
 - Regravure sans reconnaissance : corriger titre / instrument / pupitre d'une partie publiée en
   relançant seulement `metadata` → `render_pdf` sur le MusicXML existant.
-- Réimport d'un MusicXML corrigé dans MuseScore (l'API n'accepte aujourd'hui que PDF et images).
 - Plusieurs photos pour une même partie (aujourd'hui : un PDF multipage ou une photo par dépôt).
 - Correction de perspective des photos prises de biais (feuille non à plat).
 - Génération des parties de tout un pupitre, export MIDI pour travailler sa partie.

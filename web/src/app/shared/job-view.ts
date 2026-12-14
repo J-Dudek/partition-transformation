@@ -1,30 +1,45 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, ElementRef, input, output, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { EngravingRequest, JobState, ORIENTATIONS } from '../core/api.models';
+import { EngravingRequest, Issue, JobState, MeasureBox, ORIENTATIONS } from '../core/api.models';
 import { JobFiles } from '../core/job-files';
 import {
   flaggedMeasures,
   orientationLabel,
   pagesLabel,
+  pdfFileName,
   sortIssues,
   transpositionLabel,
 } from '../core/labels';
 import { errorMessage } from '../core/problem';
 import { EngravingPane, View, VIEWS } from './engraving-pane';
 import { LayoutEditor } from './layout-editor';
+import { NoteEditor } from './note-editor';
 import { NotesLoader } from './notes-loader';
+import { OriginalPages } from './original-pages';
+import { SharePdf } from './share-pdf';
 
 /**
  * Résultat d'un traitement, déposé par un membre ou lors d'un essai sans compte : avancement ou
  * échec, puis caractéristiques, anomalies, téléchargements et aperçu (PDF ou notes reconnues). Le
  * contenu projeté prend place en tête des actions (publication pour un membre). Une partie
- * modifiable se regrave avec d'autres réglages de mise en page (`engrave`). Quand le traitement a
- * gardé l'original, gravure et original se comparent côte à côte en plein écran.
+ * modifiable se regrave avec d'autres réglages de mise en page (`engrave`) ; les notes de celle
+ * d'un membre se corrigent dans l'éditeur de notes, ou par un MusicXML corrigé dans MuseScore
+ * (`correct`). Quand le traitement a gardé l'original, gravure et original se comparent côte à côte
+ * en plein écran, et la mesure qu'une anomalie signale s'y montre encadrée.
  */
 @Component({
   selector: 'app-job-view',
-  imports: [EngravingPane, LayoutEditor, NgTemplateOutlet, NotesLoader, RouterLink],
+  imports: [
+    EngravingPane,
+    LayoutEditor,
+    NgTemplateOutlet,
+    NoteEditor,
+    NotesLoader,
+    OriginalPages,
+    RouterLink,
+    SharePdf,
+  ],
   template: `
     @if (error()) {
       <div class="j6n-alert j6n-alert--danger" role="alert">
@@ -51,8 +66,13 @@ import { NotesLoader } from './notes-loader';
               @if (job().errorMessage; as failure) {
                 <div class="j6n-alert j6n-alert--warning" role="status">
                   <div class="j6n-alert__body">
-                    <p class="j6n-alert__title">La dernière regravure a échoué</p>
-                    <p>{{ failure }} La mise en page précédente est conservée.</p>
+                    @if (job().kind === 'CORRECT') {
+                      <p class="j6n-alert__title">Le MusicXML corrigé n’a pas été pris en compte</p>
+                      <p>{{ failure }} La partie précédente est conservée.</p>
+                    } @else {
+                      <p class="j6n-alert__title">La dernière regravure a échoué</p>
+                      <p>{{ failure }} La mise en page précédente est conservée.</p>
+                    }
                   </div>
                 </div>
               }
@@ -76,6 +96,12 @@ import { NotesLoader } from './notes-loader';
                     <dd>{{ transposition() }}</dd>
                   </div>
                 }
+                @if (result.corrected) {
+                  <div class="facts__item facts__item--wide">
+                    <dt>Notes</dt>
+                    <dd>MusicXML corrigé par vos soins</dd>
+                  </div>
+                }
               </dl>
 
               @if (result.needsReview) {
@@ -84,7 +110,13 @@ import { NotesLoader } from './notes-loader';
                     <p class="j6n-alert__title">Reconnaissance à vérifier</p>
                     <p>
                       Beaucoup de mesures semblent mal reconnues. Comparez avec l'original ; au
-                      besoin, corrigez le MusicXML dans MuseScore puis déposez-le à nouveau.
+                      besoin,
+                      @if (correctable()) {
+                        corrigez les notes (« Corriger les notes »), ou le MusicXML dans MuseScore
+                        puis envoyez-le avec « Remplacer par un MusicXML corrigé ».
+                      } @else {
+                        corrigez le MusicXML dans MuseScore puis déposez-le à nouveau.
+                      }
                     </p>
                   </div>
                 </div>
@@ -112,6 +144,32 @@ import { NotesLoader } from './notes-loader';
                             >{{ issue.severity }}</span
                           >
                           <span>{{ issue.message }}</span>
+                          @if (boxFor(issue) || (correctable() && issue.measure !== null)) {
+                            <div class="issue-actions">
+                              @if (correctable() && issue.measure !== null) {
+                                <button
+                                  type="button"
+                                  class="j6n-btn j6n-btn--ghost j6n-btn--sm"
+                                  aria-haspopup="dialog"
+                                  (click)="correctNotes(issue.measure)"
+                                >
+                                  Corriger
+                                  <span class="j6n-sr-only">la mesure {{ issue.measure }}</span>
+                                </button>
+                              }
+                              @if (boxFor(issue); as box) {
+                                <button
+                                  type="button"
+                                  class="j6n-btn j6n-btn--ghost j6n-btn--sm locate"
+                                  aria-haspopup="dialog"
+                                  (click)="locate(box)"
+                                >
+                                  Voir sur l’original
+                                  <span class="j6n-sr-only">(mesure {{ box.measure }})</span>
+                                </button>
+                              }
+                            </div>
+                          }
                         </li>
                       }
                     </ul>
@@ -130,14 +188,33 @@ import { NotesLoader } from './notes-loader';
                     Ajuster la mise en page
                   </button>
                 }
-                @for (orientation of orientations; track orientation) {
-                  <a
+                @if (correctable()) {
+                  <button
+                    type="button"
                     class="j6n-btn j6n-btn--secondary j6n-btn--block"
-                    [href]="files().pdfUrl(orientation)"
-                    download
+                    aria-haspopup="dialog"
+                    (click)="correctNotes(null)"
                   >
-                    Télécharger le PDF {{ orientationLabel(orientation) }}
-                  </a>
+                    Corriger les notes
+                  </button>
+                }
+                @for (orientation of orientations; track orientation) {
+                  <div class="download">
+                    <a
+                      class="j6n-btn j6n-btn--secondary"
+                      [href]="files().pdfUrl(orientation)"
+                      download
+                    >
+                      Télécharger le PDF {{ orientationLabel(orientation) }}
+                    </a>
+                    <app-share-pdf
+                      [url]="files().pdfUrl(orientation)"
+                      [fileName]="
+                        pdfFileName(result.metadata.title, result.metadata.partLabel, orientation)
+                      "
+                      [label]="'Partager le PDF ' + orientationLabel(orientation)"
+                    />
+                  </div>
                 }
                 <a
                   class="j6n-btn j6n-btn--ghost j6n-btn--block"
@@ -146,6 +223,23 @@ import { NotesLoader } from './notes-loader';
                 >
                   Télécharger le MusicXML
                 </a>
+                @if (correctable()) {
+                  <label class="j6n-btn j6n-btn--ghost j6n-btn--block correct">
+                    Remplacer par un MusicXML corrigé
+                    <input
+                      type="file"
+                      class="j6n-sr-only"
+                      accept=".musicxml,.mxl,.xml"
+                      aria-describedby="correct-hint"
+                      (change)="sendCorrection($event)"
+                    />
+                  </label>
+                  <p id="correct-hint" class="j6n-hint">
+                    Ouvrez le MusicXML dans MuseScore, corrigez les notes, puis exportez-le (Fichier
+                    › Exporter › MusicXML) : la partie est contrôlée et regravée, sans nouvelle
+                    reconnaissance.
+                  </p>
+                }
               </div>
             </div>
 
@@ -187,11 +281,11 @@ import { NotesLoader } from './notes-loader';
                 @if (result.originalPages) {
                   <dialog
                     #compareDialog
-                    class="j6n-modal compare-dialog"
+                    class="j6n-modal fullscreen-dialog"
                     aria-labelledby="compare-title"
-                    (close)="comparing.set(false)"
+                    (close)="closeCompare()"
                   >
-                    <header class="j6n-modal__header compare-dialog__header">
+                    <header class="j6n-modal__header fullscreen-dialog__header compare-header">
                       <h2 id="compare-title" class="j6n-modal__title">
                         {{ result.metadata.partLabel }} : gravure et original
                       </h2>
@@ -209,8 +303,8 @@ import { NotesLoader } from './notes-loader';
                       </button>
                     </header>
                     @if (comparing()) {
-                      <div class="compare-dialog__body">
-                        <section class="compare-pane" aria-label="Gravure">
+                      <div class="fullscreen-dialog__body">
+                        <section class="fullscreen-pane" aria-label="Gravure">
                           <app-engraving-pane
                             fill
                             [result]="result"
@@ -220,16 +314,15 @@ import { NotesLoader } from './notes-loader';
                             [flagged]="flagged()"
                           />
                         </section>
-                        <section class="compare-pane originals" aria-label="Original déposé">
-                          @for (page of pages(result.originalPages); track page) {
-                            <a [href]="files().originalUrl(page)" target="_blank">
-                              <img
-                                [src]="files().originalUrl(page)"
-                                [alt]="'Original, page ' + page"
-                                loading="lazy"
-                              />
-                            </a>
-                          }
+                        <section
+                          class="fullscreen-pane fullscreen-pane--muted"
+                          aria-label="Original déposé"
+                        >
+                          <app-original-pages
+                            [files]="files()"
+                            [count]="result.originalPages"
+                            [located]="located()"
+                          />
                         </section>
                       </div>
                     }
@@ -238,13 +331,28 @@ import { NotesLoader } from './notes-loader';
               }
             </div>
           </div>
+          @if (correcting(); as session) {
+            @if (musicXml(); as xml) {
+              <app-note-editor
+                [musicXml]="xml"
+                [result]="result"
+                [files]="files()"
+                [measure]="session.measure"
+                (corrected)="sendEditedCorrection($event)"
+                (closed)="correcting.set(null)"
+              />
+            }
+          }
         }
       }
       @default {
         <div class="waiting j6n-stack j6n-gap-4" aria-live="polite">
           <app-notes-loader />
           <p>
-            @if (job().reengraving) {
+            @if (job().reengraving && job().kind === 'CORRECT') {
+              Contrôle et gravure de votre MusicXML corrigé : les nouveaux PDF arrivent dans
+              quelques secondes.
+            } @else if (job().reengraving) {
               Regravure avec vos réglages : les nouveaux PDF arrivent dans quelques secondes.
             } @else if (job().status === 'PENDING') {
               En file d’attente : le traitement démarre dès que le serveur est libre.
@@ -253,6 +361,11 @@ import { NotesLoader } from './notes-loader';
               partition cela peut prendre du temps...
             }
           </p>
+          @if (notifyByEmail() && !job().reengraving) {
+            <p class="j6n-hint">
+              Vous recevrez un courriel à la fin du traitement : vous pouvez fermer cette page.
+            </p>
+          }
         </div>
       }
     }
@@ -331,11 +444,31 @@ import { NotesLoader } from './notes-loader';
     .issues .j6n-badge {
       justify-self: start;
     }
+    .issue-actions {
+      grid-column: 2;
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--j6n-space-2);
+    }
     @media (max-width: 30rem) {
       .issues li {
         grid-template-columns: 1fr;
         gap: var(--j6n-space-1);
       }
+      .issue-actions {
+        grid-column: 1;
+      }
+    }
+    .download {
+      display: flex;
+      gap: var(--j6n-space-2, 0.5rem);
+    }
+    .download > a {
+      flex: 1;
+    }
+    .correct:focus-within {
+      outline: 2px solid var(--j6n-accent);
+      outline-offset: 2px;
     }
     .waiting {
       padding-block: var(--j6n-space-6);
@@ -354,80 +487,16 @@ import { NotesLoader } from './notes-loader';
     .preview-bar .j6n-segmented {
       flex: 1 1 18rem;
     }
-    dialog.compare-dialog {
-      width: 100%;
-      max-width: none;
-      height: 100%;
-      max-height: none;
-      border-radius: 0;
-    }
-    dialog.compare-dialog[open] {
-      display: grid;
-      grid-template-rows: auto minmax(0, 1fr);
-    }
-    .compare-dialog__header {
-      flex-wrap: wrap;
-      align-items: center;
-      padding-block-end: var(--j6n-space-4);
-      border-block-end: 1px solid var(--j6n-border);
-    }
-    .compare-dialog__header h2 {
-      flex: 1 1 0;
-      min-width: 0;
-    }
     /* petit écran : Quitter à côté du titre, le choix de la vue dessous sur toute la largeur */
-    .compare-dialog__header .j6n-segmented {
+    .compare-header .j6n-segmented {
       order: 1;
       flex: 1 1 100%;
     }
-    .compare-dialog__header kbd {
-      margin-inline-start: var(--j6n-space-2);
-      font-family: var(--j6n-font-mono), monospace;
-      font-size: var(--j6n-text-xs);
-      color: var(--j6n-text-muted);
-    }
-    @media (pointer: coarse) {
-      .compare-dialog__header kbd {
-        display: none;
-      }
-    }
-    .compare-dialog__body {
-      display: grid;
-      grid-template-rows: 1fr 1fr;
-      min-height: 0;
-    }
     @media (min-width: 48rem) {
-      .compare-dialog__header .j6n-segmented {
+      .compare-header .j6n-segmented {
         order: 0;
         flex: 0 1 26rem;
       }
-      .compare-dialog__body {
-        grid-template-rows: none;
-        grid-template-columns: 1fr 1fr;
-      }
-      .compare-pane + .compare-pane {
-        border-inline-start: 1px solid var(--j6n-border);
-      }
-    }
-    .compare-pane {
-      min-height: 0;
-      overflow: auto;
-      overscroll-behavior: contain;
-      padding: var(--j6n-space-4);
-    }
-    .originals {
-      display: grid;
-      align-content: start;
-      gap: var(--j6n-space-3);
-      background: var(--j6n-surface-2);
-    }
-    .originals img {
-      display: block;
-      width: 100%;
-      height: auto;
-      border: 1px solid var(--j6n-border);
-      border-radius: var(--j6n-radius-md);
-      background: #fff;
     }
   `,
 })
@@ -438,8 +507,14 @@ export class JobView {
   readonly retryLink = input.required<string>();
   /** La mise en page peut encore être réglée (pas une fois la partie publiée). */
   readonly editable = input(false);
+  /** La lecture d'Audiveris peut être remplacée par un MusicXML corrigé (membre, publiée ou non). */
+  readonly correctable = input(false);
+  /** Le membre a demandé un courriel à la fin du traitement. */
+  readonly notifyByEmail = input(false);
   /** Regravure demandée avec ces réglages ; la page l'envoie puis suit le dépôt. */
   readonly engrave = output<EngravingRequest>();
+  /** MusicXML corrigé à graver à la place de la lecture ; la page l'envoie puis suit le dépôt. */
+  readonly correct = output<File>();
 
   protected readonly error = signal('');
   protected readonly musicXml = signal<string | null>(null);
@@ -448,9 +523,17 @@ export class JobView {
   /** Gravure et original côte à côte, en plein écran. */
   protected readonly comparing = signal(false);
   private readonly compareDialog = viewChild<ElementRef<HTMLDialogElement>>('compareDialog');
+  /** Mesure montrée encadrée sur l'original, en plein écran. */
+  protected readonly located = signal<MeasureBox | null>(null);
+  /** Éditeur de notes ouvert, sur la mesure d'une anomalie ou au début. */
+  protected readonly correcting = signal<{ measure: number | null } | null>(null);
+  private readonly boxes = computed(
+    () => new Map((this.job().result?.measures ?? []).map((box) => [box.measure, box])),
+  );
   protected readonly views = VIEWS;
   protected readonly orientations = ORIENTATIONS;
   protected readonly orientationLabel = orientationLabel;
+  protected readonly pdfFileName = pdfFileName;
   protected readonly pagesLabel = pagesLabel;
 
   protected readonly issues = computed(() => sortIssues(this.job().result?.issues ?? []));
@@ -467,9 +550,19 @@ export class JobView {
     this.compareDialog()?.nativeElement.showModal();
   }
 
-  /** Numéros des pages, de 1 à `count`. */
-  protected pages(count: number): number[] {
-    return Array.from({ length: count }, (_, index) => index + 1);
+  protected boxFor(issue: Issue): MeasureBox | undefined {
+    return issue.measure === null ? undefined : this.boxes().get(issue.measure);
+  }
+
+  /** Plein écran avec la mesure signalée encadrée sur sa page de l'original. */
+  protected locate(box: MeasureBox): void {
+    this.located.set(box);
+    this.compare();
+  }
+
+  protected closeCompare(): void {
+    this.comparing.set(false);
+    this.located.set(null);
   }
 
   protected skipped(pages: number[]): string {
@@ -491,6 +584,38 @@ export class JobView {
   protected submit(request: EngravingRequest): void {
     this.editing.set(false);
     this.engrave.emit(request);
+  }
+
+  /** Ouvre l'éditeur de notes dès le MusicXML chargé ; s'il ne se charge pas, l'erreur reste seule. */
+  protected async correctNotes(measure: number | null): Promise<void> {
+    this.correcting.set({ measure });
+    await this.loadMusicXml();
+    if (this.musicXml() === null) {
+      this.correcting.set(null);
+    }
+  }
+
+  /** MusicXML corrigé dans MuseScore. */
+  protected sendCorrection(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (file) {
+      this.submitCorrection(file);
+    }
+  }
+
+  /** MusicXML corrigé dans l'éditeur de notes. */
+  protected sendEditedCorrection(file: File): void {
+    this.correcting.set(null);
+    this.submitCorrection(file);
+  }
+
+  /** Les notes vont changer : l'aperçu les rechargera depuis la gravure du MusicXML corrigé. */
+  private submitCorrection(file: File): void {
+    this.musicXml.set(null);
+    this.view.set('portrait');
+    this.correct.emit(file);
   }
 
   private async loadMusicXml(): Promise<void> {

@@ -51,6 +51,18 @@ describe('scoreEngine', () => {
       loadData: vi.fn(() => readable),
       getPageCount: () => 2,
       renderToSVG: (page: number) => `<svg>${page}</svg>`,
+      // une noire do (n1) et un silence lu comme une note sans hauteur (r1), puis une blanche mi
+      renderToTimemap: () => [
+        { tstamp: 0, measureOn: 'm1', on: ['n1', 'r1'] },
+        { tstamp: 500, on: ['n2'] },
+        { tstamp: 1500 },
+      ],
+      getMIDIValuesForElement: (id: string) =>
+        ({
+          n1: { pitch: 60, duration: 500, time: 0 },
+          r1: { pitch: 0, duration: 500, time: 0 },
+          n2: { pitch: 64, duration: 1000, time: 500 },
+        })[id]!,
     };
     return { fake, calls };
   }
@@ -66,11 +78,24 @@ describe('scoreEngine', () => {
 
   it('prévisualise les notes à la largeur de l’écran', () => {
     const { fake } = toolkit();
-    scoreEngine(fake).render('<score-partwise/>', 720);
+    const { pages } = scoreEngine(fake).render('<score-partwise/>', 720);
+    expect(pages).toEqual(['<svg>1</svg>', '<svg>2</svg>']);
     expect(fake.setOptions).toHaveBeenCalledWith(previewOptions(720));
     expect(previewOptions(720)).toMatchObject({
       pageWidth: 1800,
       svgAdditionalAttribute: ['measure@n'],
+    });
+  });
+
+  it('joint à l’aperçu les notes à jouer et le début de chaque mesure', () => {
+    const { fake } = toolkit();
+    expect(scoreEngine(fake).render('<score-partwise/>', 720).performance).toEqual({
+      notes: [
+        { start: 0, duration: 500, pitch: 60 },
+        { start: 500, duration: 1000, pitch: 64 },
+      ],
+      measures: [{ start: 0, id: 'm1' }],
+      duration: 1500,
     });
   });
 

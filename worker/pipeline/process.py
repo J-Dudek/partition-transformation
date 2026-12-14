@@ -9,16 +9,18 @@ from pathlib import Path
 
 from pipeline.collate import collate
 from pipeline.config import DEFAULT_CONFIG, Orientation, PipelineConfig
-from pipeline.errors import MetadataError, TransposeError
+from pipeline.errors import MetadataError, TransposeError, ValidationError
 from pipeline.ingest import ingest
 from pipeline.instruments import get_instrument
 from pipeline.layout import LayoutSettings, layout
+from pipeline.locate import MeasureBox, locate_measures
 from pipeline.metadata import (
     MetadataOverrides,
     ScoreMetadata,
     drop_title_echo,
     extract_metadata,
 )
+from pipeline.musicxml import MusicXmlReadError, decode_musicxml
 from pipeline.omr import CommandRunner, recognize, run_command
 from pipeline.preprocess import PreprocessedPage, preprocess
 from pipeline.render_pdf import PageHeader, render_pdf
@@ -64,6 +66,8 @@ class PartResult:
     originals: tuple[bytes, ...] = ()
     """Pages de l'original d'où vient la partie (JPEG), dans l'ordre ; aucune si les pages
     rendues par Audiveris n'ont pas pu être appariées aux images."""
+    measure_boxes: tuple[MeasureBox, ...] = ()
+    """Cadre de chaque mesure sur ces pages, quand Audiveris les a placées sans ambiguïté."""
 
     def engraving(self, orientation: Orientation) -> Engraving:
         return next(
@@ -76,6 +80,23 @@ class ProcessResult:
     parts: tuple[PartResult, ...]
     """Une partie par instrument ou pupitre trouvé dans le fichier, dans son ordre."""
     skipped_pages: tuple[int, ...]
+
+
+@dataclass(frozen=True)
+class Correction:
+    """Partie corrigée par le musicien (dans MuseScore, d'après le MusicXML téléchargé),
+    contrôlée de nouveau et regravée."""
+
+    engravings: tuple[Engraving, ...]
+    musicxml: str
+    issues: tuple[Issue, ...]
+    needs_review: bool
+
+
+NOT_MUSICXML = (
+    "Ce fichier n'est pas un MusicXML lisible : exportez la partition depuis MuseScore au format "
+    "MusicXML (.musicxml ou .mxl)."
+)
 
 
 def process(
@@ -97,10 +118,16 @@ def process(
     for part in detected:
         chosen, report = _combined(part, config)
         originals = tuple(scans[sheet] for sheet in chosen.sheets) if scans else ()
+        boxes = (
+            locate_measures(chosen, report.musicxml, recognized.layouts, config=config)
+            if originals
+            else ()
+        )
         parts.append(
             _finish(
                 report,
                 originals,
+                boxes,
                 request=request,
                 overrides=overrides,
                 document_title=source.title,
@@ -132,6 +159,7 @@ def _combined(part: DetectedPart, config: PipelineConfig) -> tuple[Excerpt, Vali
 def _finish(
     report: ValidationReport,
     originals: tuple[bytes, ...],
+    measure_boxes: tuple[MeasureBox, ...],
     *,
     request: ProcessRequest,
     overrides: MetadataOverrides,
@@ -175,6 +203,30 @@ def _finish(
         needs_review=report.needs_review,
         transposition=transposition,
         originals=originals,
+        measure_boxes=measure_boxes,
+    )
+
+
+def correct(
+    data: bytes,
+    header: PageHeader,
+    *,
+    layouts: Mapping[Orientation, LayoutSettings] | None = None,
+    config: PipelineConfig = DEFAULT_CONFIG,
+) -> Correction:
+    """Remplace la lecture d'Audiveris par le MusicXML corrigé du musicien, sans nouvelle
+    reconnaissance : contrôle, puis gravure avec le même en-tête et les mêmes réglages. La partie
+    est déjà écrite pour son instrument (transposée s'il le fallait)."""
+    try:
+        document = decode_musicxml(data)
+    except MusicXmlReadError as error:
+        raise ValidationError(NOT_MUSICXML, details=str(error)) from error
+    report = validate([document], config=config, repair=False)  # le musicien fait foi
+    return Correction(
+        engravings=engrave(report.musicxml, header, layouts=layouts, config=config),
+        musicxml=report.musicxml,
+        issues=report.issues,
+        needs_review=report.needs_review,
     )
 
 

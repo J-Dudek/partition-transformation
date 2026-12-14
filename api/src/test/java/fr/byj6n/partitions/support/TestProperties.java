@@ -18,7 +18,7 @@ public final class TestProperties {
                 storageRoot,
                 null,
                 ZoneId.of("Europe/Paris"),
-                new AppProperties.Mail("partitions@fanfare.test", false),
+                new AppProperties.Mail("partitions@fanfare.test", false, Duration.ofSeconds(15)),
                 new AppProperties.MagicLink(Duration.ofMinutes(15), 5, 30, Duration.ofMinutes(15)),
                 new AppProperties.Invitation(Duration.ofDays(7)),
                 new AppProperties.PublicJobs(10, Duration.ofHours(24), 5, Duration.ofHours(24), 30));

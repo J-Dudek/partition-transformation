@@ -17,7 +17,7 @@ from pipeline.layout import layout
 from pipeline.musicxml import notes_in, parse_score
 from pipeline.omr import recognize
 from pipeline.preprocess import preprocess
-from pipeline.process import ProcessRequest, process
+from pipeline.process import PartResult, ProcessRequest, process
 from pipeline.render_pdf import PageHeader, render_pdf
 from pipeline.validate import validate
 from tests.builders import build_score_xml, encode_image, engraved_page, photograph
@@ -31,6 +31,18 @@ SECOND_PATTERN = (("A4", 1.0), ("C5", 1.0), ("B4", 2.0))
 
 def _note_count(musicxml: str) -> int:
     return len(notes_in(parse_score(musicxml)))
+
+
+def _assert_located(part: PartResult, measures: int) -> None:
+    """Chaque mesure est cadrée sur l'original, dans l'ordre de lecture des pages."""
+    boxes = part.measure_boxes
+    assert [box.measure for box in boxes] == list(range(1, measures + 1))
+    assert {box.page for box in boxes} == set(range(1, len(part.originals) + 1))
+    for box in boxes:
+        assert 0 <= box.x < box.x + box.width <= 1
+        assert 0 <= box.y < box.y + box.height <= 1
+    reading = [(box.page, round(box.y, 2), box.x) for box in boxes]
+    assert reading == sorted(reading)
 
 
 def test_audiveris_reconnait_une_partie_gravee(
@@ -67,6 +79,7 @@ def test_une_partie_imprimee_fait_l_aller_retour(
     assert part.metadata.part_label == "Trompette Sib 2"
     assert not part.needs_review
     assert _note_count(part.musicxml) == _note_count(original)
+    _assert_located(part, 60)
 
 
 def test_une_photo_inclinee_et_ombree_est_reconnue(
@@ -116,3 +129,4 @@ def test_un_jeu_de_parties_a_decouper_donne_une_partie_par_pupitre(
         assert part.metadata.title == "BAD MARCH"
         assert _note_count(part.musicxml) == _note_count(original)
         assert len(part.originals) == 1  # la demi-feuille de l'exemplaire retenu
+        _assert_located(part, 12)

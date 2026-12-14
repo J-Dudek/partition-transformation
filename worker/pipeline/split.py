@@ -57,6 +57,9 @@ class Excerpt:
     sheets: tuple[int, ...]
     """Rangs de ses pages parmi toutes celles reconnues, à partir de 0 : ceux des images
     envoyées à Audiveris quand il en a rendu une page chacune."""
+    part: int | None = None
+    """Instrument d'un conducteur : rang de ses portées dans chaque système, à partir de 1 ;
+    rien quand l'exemplaire occupe les systèmes entiers."""
 
 
 @dataclass(frozen=True)
@@ -124,8 +127,10 @@ def _by_instrument(part: DetectedPart) -> list[DetectedPart]:
     if len(ids) < 2 or not same_parts or not _play_together(roots):
         return [part]
     return [
-        DetectedPart((Excerpt(tuple(_only(root, id_) for root in roots), excerpt.sheets),))
-        for id_ in ids
+        DetectedPart(
+            (Excerpt(tuple(_only(root, id_) for root in roots), excerpt.sheets, part=rank),)
+        )
+        for rank, id_ in enumerate(ids, start=1)
         if any(_sounds(measure) for root in roots for measure in _measures(root, id_))
     ]
 

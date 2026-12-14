@@ -8,7 +8,10 @@ import org.jspecify.annotations.Nullable;
  * Essai sans compte vu par son visiteur : ni identifiant interne, ni lien avec le catalogue. Chaque
  * partie du fichier déposé s'ouvre par le même lien, avec son rang.
  *
- * @param reengraving regravure demandée et pas encore terminée : {@code result} décrit la précédente
+ * @param reengraving regravure (nouveaux réglages ou MusicXML corrigé) demandée et pas encore terminée :
+ *     {@code result} décrit la précédente
+ * @param kind dernier travail demandé (traitement, regravure ou correction) : ce dont parlent
+ *     {@code reengraving} et {@code errorMessage}
  * @param expiresAt fin de disponibilité du résultat, puis effacement ; rien tant qu'il est en cours
  * @param partNumber rang de la partie dans le fichier déposé, à partir de 1
  * @param fileParts parties tirées du même fichier, celle-ci comprise, dans leur ordre
@@ -16,6 +19,7 @@ import org.jspecify.annotations.Nullable;
 public record PublicJobDto(
         JobStatus status,
         boolean reengraving,
+        JobKind kind,
         @Nullable String originalFilename,
         JobRequest request,
         @Nullable JobResult result,

@@ -83,9 +83,30 @@ describe('SubmitPage', () => {
 
     expect(jobs.submit).toHaveBeenCalledWith(
       file,
-      expect.objectContaining({ instrument: 'trompette-ut', targetInstrument: 'trompette-sib' }),
+      expect.objectContaining({
+        instrument: 'trompette-ut',
+        targetInstrument: 'trompette-sib',
+        notifyByEmail: true,
+      }),
     );
     await vi.waitFor(() => expect(router.url).toBe('/depots/nouveau'));
+  });
+
+  it('propose un courriel de fin de traitement, que le membre peut refuser', async () => {
+    const { fixture, element, choose, submit } = await open();
+    const notify = element.querySelector<HTMLInputElement>('input[name=notifyByEmail]')!;
+    expect(notify.closest('label')!.textContent).toContain('Me prévenir par courriel');
+    await vi.waitFor(() => expect(notify.checked).toBe(true));
+
+    notify.click();
+    await fixture.whenStable();
+    await choose(new File(['%PDF'], 'marche.pdf'));
+    await submit();
+
+    expect(jobs.submit).toHaveBeenCalledWith(
+      expect.any(File),
+      expect.objectContaining({ notifyByEmail: false }),
+    );
   });
 
   it('en essai sans compte, dépose sans session puis ouvre le lien secret', async () => {
@@ -95,12 +116,16 @@ describe('SubmitPage', () => {
     expect(element.textContent).toContain('24 h');
     expect(element.textContent).toContain("le droit d'utiliser");
     expect(element.querySelector('.j6n-breadcrumb')).toBeNull();
+    expect(element.querySelector('input[name=notifyByEmail]')).toBeNull();
 
     const file = new File(['%PDF'], 'marche.pdf');
     await choose(file);
     await submit();
 
-    expect(publicJobs.submit).toHaveBeenCalledWith(file, expect.any(Object));
+    expect(publicJobs.submit).toHaveBeenCalledWith(
+      file,
+      expect.objectContaining({ notifyByEmail: null }),
+    );
     expect(jobs.submit).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(router.url).toBe('/essai/jeton'));
   });

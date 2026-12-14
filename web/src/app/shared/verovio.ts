@@ -2,10 +2,41 @@ import { InjectionToken } from '@angular/core';
 
 /** Moteur de gravure dans le navigateur : MusicXML → une image SVG par page. */
 export interface ScoreEngine {
-  /** Aperçu des notes à la largeur de l'écran, mesures numérotées pour les surligner. */
-  render(musicXml: string, widthPx: number): string[];
+  /**
+   * Aperçu des notes à la largeur de l'écran, mesures numérotées pour les surligner, et son
+   * interprétation pour l'écouter.
+   */
+  render(musicXml: string, widthPx: number): Rendition;
   /** Gravure avec exactement ces options : celles du worker pour une page A5. */
   engrave(musicXml: string, options: Record<string, unknown>): string[];
+}
+
+export interface Rendition {
+  /** Une image SVG par page. */
+  pages: string[];
+  performance: Performance;
+}
+
+/** Note à jouer, en millisecondes depuis le début de la partie. */
+export interface TimedNote {
+  start: number;
+  duration: number;
+  /** Hauteur MIDI (60 = do central). */
+  pitch: number;
+}
+
+/** Début d'une mesure : `id` est celui de son élément `g.measure` dans les pages SVG. */
+export interface MeasureStart {
+  start: number;
+  id: string;
+}
+
+/** La partie telle que Verovio la joue, au tempo écrit (120 à la noire à défaut). */
+export interface Performance {
+  notes: TimedNote[];
+  measures: MeasureStart[];
+  /** Fin de la dernière note. */
+  duration: number;
 }
 
 /** Chargé à la demande : le module WASM de Verovio pèse plusieurs Mo. */
@@ -21,6 +52,15 @@ export interface VerovioToolkit {
   loadData(data: string): boolean;
   getPageCount(): number;
   renderToSVG(page: number, xmlDeclaration: boolean): string;
+  renderToTimemap(options: Record<string, unknown>): TimemapEntry[];
+  getMIDIValuesForElement(id: string): { pitch: number; duration: number; time: number };
+}
+
+/** Évènement du plan des temps de Verovio : notes qui commencent, mesure qui commence. */
+export interface TimemapEntry {
+  tstamp: number;
+  on?: string[];
+  measureOn?: string;
 }
 
 interface VerovioGlobal {
@@ -75,9 +115,32 @@ export function scoreEngine(toolkit: VerovioToolkit): ScoreEngine {
     return pages;
   };
   return {
-    render: (musicXml, widthPx) => engrave(musicXml, previewOptions(widthPx)),
+    // le plan des temps se lit sur la partition chargée : ses mesures ont les identifiants du SVG
+    render: (musicXml, widthPx) => ({
+      pages: engrave(musicXml, previewOptions(widthPx)),
+      performance: perform(toolkit),
+    }),
     engrave,
   };
+}
+
+/** Notes et débuts de mesure de la partition chargée dans la boîte à outils. */
+export function perform(toolkit: VerovioToolkit): Performance {
+  const notes: TimedNote[] = [];
+  const measures: MeasureStart[] = [];
+  for (const entry of toolkit.renderToTimemap({ includeMeasures: true })) {
+    if (entry.measureOn) {
+      measures.push({ start: entry.tstamp, id: entry.measureOn });
+    }
+    for (const id of entry.on ?? []) {
+      const { pitch, duration } = toolkit.getMIDIValuesForElement(id);
+      if (pitch > 0 && duration > 0) {
+        notes.push({ start: entry.tstamp, duration, pitch });
+      }
+    }
+  }
+  const duration = Math.max(0, ...notes.map((note) => note.start + note.duration));
+  return { notes, measures, duration };
 }
 
 /** Options de l'aperçu des notes. */

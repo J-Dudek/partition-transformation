@@ -126,7 +126,26 @@ export interface JobResult {
   skippedPages: number[];
   /** Pages de l'original d'où vient la partie, à comparer avec la gravure ; 0 si aucune. */
   originalPages: number;
+  /** Cadre de chaque mesure sur l'original, quand Audiveris les a placées sans ambiguïté. */
+  measures: MeasureBox[];
+  /** Les notes viennent du MusicXML corrigé par le musicien, plus de la reconnaissance. */
+  corrected: boolean;
 }
+
+/** Cadre d'une mesure sur l'original, en fractions de la largeur et de la hauteur de sa page. */
+export interface MeasureBox {
+  /** Numéro de la mesure, celui des anomalies. */
+  measure: number;
+  /** Page de l'original, à partir de 1. */
+  page: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** Dernier travail demandé : traitement du dépôt, regravure, ou correction par un MusicXML. */
+export type JobKind = 'PROCESS' | 'ENGRAVE' | 'CORRECT';
 
 /** Partie tirée d'un fichier déposé : un fichier qui en enchaîne plusieurs est découpé. */
 export interface FilePart {
@@ -139,8 +158,13 @@ export interface FilePart {
 /** Ce que montre un traitement, déposé par un membre ou lors d'un essai sans compte. */
 export interface JobState {
   status: JobStatus;
-  /** Regravure demandée et pas encore terminée : `result` décrit la précédente. */
+  /**
+   * Regravure (nouveaux réglages ou MusicXML corrigé) demandée et pas encore terminée : `result`
+   * décrit la précédente.
+   */
   reengraving: boolean;
+  /** Ce dont parlent `reengraving` et `errorMessage`. */
+  kind: JobKind;
   originalFilename: string | null;
   request: JobRequest;
   result: JobResult | null;
@@ -156,6 +180,8 @@ export interface JobState {
 
 export interface Job extends JobState {
   id: string;
+  /** Le membre recevra un courriel à la fin du traitement. */
+  notifyByEmail: boolean;
   /** Partie du catalogue issue de ce traitement, une fois publiée. */
   partId: string | null;
   fileParts: JobFilePart[];
@@ -191,6 +217,8 @@ export interface SubmitJobFields {
   pupitre?: number | null;
   targetInstrument?: string | null;
   octaveShift?: number | null;
+  /** Courriel au membre à la fin du traitement (sans effet pour un essai sans compte). */
+  notifyByEmail?: boolean | null;
 }
 
 export interface PieceSummary {

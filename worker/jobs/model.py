@@ -7,8 +7,9 @@ from dataclasses import dataclass
 from pipeline.config import Orientation
 from pipeline.layout import LayoutSettings
 from pipeline.metadata import MetadataOverrides
-from pipeline.process import Engraving, PartResult, ProcessRequest
+from pipeline.process import Correction, Engraving, PartResult, ProcessRequest
 from pipeline.render_pdf import PageHeader
+from pipeline.validate import Issue
 
 type Json = dict[str, Json] | list[Json] | str | int | float | bool | None
 type JsonObject = dict[str, Json]
@@ -48,7 +49,21 @@ class EngraveJob:
     max_attempts: int
 
 
-type QueuedJob = Job | EngraveJob
+@dataclass(frozen=True)
+class CorrectJob:
+    """MusicXML corrigé par le musicien, envoyé à la place de la lecture d'Audiveris : contrôlé
+    puis gravé avec l'en-tête et les réglages de la partie. `correction_path` : le fichier envoyé,
+    rangé par l'API à `ResultPaths.correction`."""
+
+    id: uuid.UUID
+    correction_path: str
+    header: PageHeader
+    layouts: Mapping[Orientation, LayoutSettings]
+    attempts: int
+    max_attempts: int
+
+
+type QueuedJob = Job | EngraveJob | CorrectJob
 
 
 @dataclass(frozen=True)
@@ -82,6 +97,19 @@ class EngravingSuccess:
     engravings: JsonObject
 
 
+@dataclass(frozen=True)
+class CorrectionSuccess:
+    """Correction prise en compte : la partition reconnue est remplacée à sa place, les PDF
+    aussi ; `result_update` donne ce qui change dans la description du résultat (contrôle et
+    gravures ; le reste, dont les métadonnées, est gardé)."""
+
+    pdf_paths: Mapping[Orientation, str]
+    result_update: JsonObject
+
+
+type Success = JobSuccess | EngravingSuccess | CorrectionSuccess
+
+
 def describe_result(part: PartResult, *, skipped_pages: Sequence[int]) -> JsonObject:
     """Résultat d'une partie, tel que l'API le lit (`contracts/job-result.example.json`)."""
     metadata = part.metadata
@@ -95,22 +123,48 @@ def describe_result(part: PartResult, *, skipped_pages: Sequence[int]) -> JsonOb
             "pupitre": metadata.pupitre,
             "part_label": metadata.part_label,
         },
-        "issues": [
-            {
-                "severity": issue.severity.value,
-                "code": issue.code,
-                "message": issue.message,
-                "measure": issue.measure,
-                "part": issue.part,
-            }
-            for issue in part.issues
-        ],
+        "issues": describe_issues(part.issues),
         "needs_review": part.needs_review,
         "engravings": describe_engravings(part.engravings),
         "transposition": part.transposition,
         "skipped_pages": list(skipped_pages),
         "original_pages": len(part.originals),
+        "measures": [
+            {
+                "measure": box.measure,
+                "page": box.page,
+                "x": round(box.x, 4),
+                "y": round(box.y, 4),
+                "width": round(box.width, 4),
+                "height": round(box.height, 4),
+            }
+            for box in part.measure_boxes
+        ],
+        "corrected": False,
     }
+
+
+def describe_correction(correction: Correction) -> JsonObject:
+    """Clés du résultat qu'une correction remplace (`corrected` : la partie vient du musicien)."""
+    return {
+        "issues": describe_issues(correction.issues),
+        "needs_review": correction.needs_review,
+        "engravings": describe_engravings(correction.engravings),
+        "corrected": True,
+    }
+
+
+def describe_issues(issues: Iterable[Issue]) -> list[Json]:
+    return [
+        {
+            "severity": issue.severity.value,
+            "code": issue.code,
+            "message": issue.message,
+            "measure": issue.measure,
+            "part": issue.part,
+        }
+        for issue in issues
+    ]
 
 
 def describe_engravings(engravings: Iterable[Engraving]) -> JsonObject:

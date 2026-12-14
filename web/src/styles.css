@@ -239,6 +239,77 @@ h1 {
   color: var(--j6n-text);
 }
 
+/*
+ * Fenêtre plein écran (gravure et original côte à côte, correction des notes) : un en-tête, puis
+ * des volets qui défilent chacun de leur côté, l'un sous l'autre sur téléphone.
+ */
+dialog.fullscreen-dialog {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  border-radius: 0;
+}
+
+dialog.fullscreen-dialog[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.fullscreen-dialog__header {
+  flex-wrap: wrap;
+  align-items: center;
+  padding-block-end: var(--j6n-space-4);
+  border-block-end: 1px solid var(--j6n-border);
+}
+
+.fullscreen-dialog__header h2 {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.fullscreen-dialog__header kbd {
+  margin-inline-start: var(--j6n-space-2);
+  font-family: var(--j6n-font-mono), monospace;
+  font-size: var(--j6n-text-xs);
+  color: var(--j6n-text-muted);
+}
+
+@media (pointer: coarse) {
+  .fullscreen-dialog__header kbd {
+    display: none;
+  }
+}
+
+.fullscreen-dialog__body {
+  display: grid;
+  grid-auto-rows: minmax(0, 1fr);
+  min-height: 0;
+}
+
+@media (min-width: 48rem) {
+  .fullscreen-dialog__body {
+    grid-template-rows: minmax(0, 1fr);
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+  }
+
+  .fullscreen-pane + .fullscreen-pane {
+    border-inline-start: 1px solid var(--j6n-border);
+  }
+}
+
+.fullscreen-pane {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--j6n-space-4);
+}
+
+.fullscreen-pane--muted {
+  background: var(--j6n-surface-2);
+}
+
 /* Segmenté occupant toute la largeur (choix courts, cibles tactiles égales). */
 .j6n-segmented.is-fluid {
   display: grid;

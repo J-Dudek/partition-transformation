@@ -54,9 +54,10 @@ par champ pour les saisies invalides.
 | POST    | `/api/jobs`                        |         | dépôt multipart (`file` + saisie facultative) |
 | GET     | `/api/jobs`, `/api/jobs/{id}`      |         | mes dépôts et leur état                      |
 | GET     | `/api/jobs/{id}/pdf`, `…/musicxml` |         | résultat avant publication (voir ci-dessous) |
-| GET     | `/api/jobs/{id}/original/{page}`   |         | page de l'original (JPEG, de 1 à `result.originalPages`), à comparer avec la gravure |
+| GET     | `/api/jobs/{id}/original/{page}`   |         | page de l'original (JPEG, de 1 à `result.originalPages`), à comparer avec la gravure ; `result.measures` y cadre chaque mesure (fractions de la page) |
 | DELETE  | `/api/jobs/{id}`                   |         | supprime un dépôt et ses fichiers (409 en traitement ou publié) |
 | POST    | `/api/jobs/{id}/engraving`         |         | regrave avec d'autres réglages (202, voir ci-dessous) |
+| POST    | `/api/jobs/{id}/musicxml`          |         | remplace la lecture par un MusicXML corrigé (multipart `file`, 202, voir ci-dessous) |
 | POST    | `/api/jobs/{id}/publication`       |         | publie la partie au catalogue                |
 | GET     | `/api/jobs/{id}/file/archive`      |         | PDF (deux sens) de chaque partie prête du même fichier, en ZIP |
 | POST    | `/api/jobs/{id}/file/publication`  |         | publie les parties prêtes du fichier (409 si une est en cours) |
@@ -77,14 +78,18 @@ par champ pour les saisies invalides.
 
 Chaque partie est gravée en A5 vertical et en A5 horizontal : `…/pdf?orientation=portrait`
 (par défaut) ou `?orientation=landscape`, servis sous « Titre - Partie (vertical).pdf » ou
-« (horizontal) ». Une partie publiée donne son nombre de pages dans chaque sens (`pageCounts`).
+« (horizontal) ». Une partie publiée donne son nombre de pages dans chaque sens (`pageCounts`),
+lu dans le dernier résultat de son traitement : il suit une correction faite après la publication.
 
 Les requêtes qui modifient quelque chose portent le jeton CSRF : cookie `XSRF-TOKEN`, renvoyé
 dans l'en-tête `X-XSRF-TOKEN`, ce que fait Angular de lui-même.
 
 Champs du dépôt : `title`, `composer`, `arranger`, `instrument` et `targetInstrument` (clés de
 `/api/instruments`), `pupitre` (1 à 9), `octaveShift` (−2 à 2). Tous sont facultatifs : le
-worker lit ce qui manque dans la partition.
+worker lit ce qui manque dans la partition. `notifyByEmail` (`true`, membres seulement) demande un
+e-mail à la fin du traitement : l'API cherche les traitements terminés toutes les 15 s
+(`app.mail.finished-jobs-every`) et annonce chacun une fois, avec les parties tirées du fichier
+ou le message d'échec.
 
 ### Regravure
 
@@ -97,6 +102,16 @@ les autres traitements ; `result` décrit la gravure précédente jusque-là. Si
 échoue, le job redevient `SUCCEEDED` avec l'ancienne gravure et `errorMessage`. Refusé (409)
 tant que la partition n'est pas prête et une fois la partie publiée. La date de fin, donc
 l'expiration d'un essai, ne change pas.
+
+### Correction par un MusicXML
+
+Un membre peut remplacer la lecture d'Audiveris par le MusicXML corrigé dans MuseScore
+(`.musicxml`, `.xml` ou `.mxl`, 400 sinon). L'API le range à `results/<id>/correction` et remet le
+job en file (`kind = 'CORRECT'`, `reengraving` vrai) ; le worker le contrôle et le grave avec
+l'en-tête et les derniers réglages, puis `result.corrected` passe à vrai. Une partie publiée se
+corrige aussi : le catalogue sert les fichiers du job, regravés sur place, et garde la partie
+précédente jusqu'à la fin de la correction. Sinon mêmes conditions (409) et même repli en cas
+d'échec que la regravure ; `kind` dit laquelle des deux a échoué.
 
 ### Essai sans compte
 

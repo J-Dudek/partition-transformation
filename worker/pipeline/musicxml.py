@@ -5,6 +5,8 @@
 """Lecture et écriture de MusicXML avec music21, sans valeurs inventées."""
 
 import copy
+import io
+import zipfile
 from typing import Any
 from xml.etree import ElementTree
 from xml.etree.ElementTree import ParseError
@@ -28,6 +30,40 @@ def parse_score(document: str) -> stream.Score:
     if not isinstance(parsed, stream.Score):
         raise MusicXmlReadError("le document ne contient pas de partition")
     return parsed
+
+
+_ZIP = b"PK\x03\x04"
+
+
+def decode_musicxml(data: bytes) -> str:
+    """Document d'un fichier MusicXML, en clair (.musicxml, .xml) ou compressé (.mxl) : celui que
+    désigne `META-INF/container.xml`, sinon le premier document XML de l'archive. Seule la forme
+    `score-partwise`, celle qu'écrivent Audiveris et MuseScore, est acceptée."""
+    try:
+        if data.startswith(_ZIP):
+            with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                data = archive.read(_root_file(archive))
+        document = data.decode("utf-8")
+        root = ElementTree.fromstring(document)
+    except (zipfile.BadZipFile, KeyError, UnicodeDecodeError, ParseError) as error:
+        raise MusicXmlReadError(str(error)) from error
+    if root.tag != "score-partwise":
+        raise MusicXmlReadError(f"document {root.tag} au lieu de score-partwise")
+    return document
+
+
+def _root_file(archive: zipfile.ZipFile) -> str:
+    names = archive.namelist()
+    if "META-INF/container.xml" in names:
+        container = ElementTree.fromstring(archive.read("META-INF/container.xml"))
+        rootfile = container.find(".//rootfile")
+        if rootfile is not None and rootfile.get("full-path"):
+            return str(rootfile.get("full-path"))
+    candidates = [name for name in names if name.endswith(".xml") or name.endswith(".musicxml")]
+    candidates = [name for name in candidates if not name.startswith("META-INF/")]
+    if not candidates:
+        raise KeyError("aucun document MusicXML dans l'archive")
+    return candidates[0]
 
 
 def write_tree(root: ElementTree.Element) -> str:

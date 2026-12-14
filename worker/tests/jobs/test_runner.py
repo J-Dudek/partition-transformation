@@ -9,23 +9,32 @@ from pathlib import Path
 import pytest
 
 from jobs.model import (
+    CorrectionSuccess,
     EngravingSuccess,
     JobSuccess,
     PartOutput,
+    describe_correction,
     describe_engravings,
     describe_result,
     part_job_id,
 )
 from jobs.queue import JobQueue, QueueUnavailableError
-from jobs.runner import INTERNAL_ERROR, MISSING_MUSICXML, MISSING_UPLOAD, Runner, serve
+from jobs.runner import (
+    INTERNAL_ERROR,
+    MISSING_CORRECTION,
+    MISSING_MUSICXML,
+    MISSING_UPLOAD,
+    Runner,
+    serve,
+)
 from jobs.storage import Storage, StorageError, result_paths
 from pipeline.config import Orientation
-from pipeline.errors import LayoutError, OmrError
+from pipeline.errors import LayoutError, OmrError, ValidationError
 from pipeline.layout import LayoutSettings
 from pipeline.metadata import ScoreMetadata
-from pipeline.process import Engraving, PartResult, ProcessRequest, ProcessResult
+from pipeline.process import Correction, Engraving, PartResult, ProcessRequest, ProcessResult
 from pipeline.render_pdf import PageHeader
-from tests.jobs.fakes import FakeQueue, make_engrave_job, make_job
+from tests.jobs.fakes import FakeQueue, make_correct_job, make_engrave_job, make_job
 
 PART = PartResult(
     engravings=(
@@ -318,3 +327,74 @@ def test_une_mise_en_page_impossible_est_expliquee_sans_nouvelle_tentative(
     assert failure.retry_in_s is None
     with pytest.raises(StorageError):  # l'ancienne gravure n'a pas été touchée
         storage.read(result_paths(job.id).pdf(Orientation.PORTRAIT))
+
+
+CORRECTED = Correction(
+    engravings=REENGRAVED,
+    musicxml="<score-partwise version='corrige'/>",
+    issues=(),
+    needs_review=False,
+)
+
+
+class FakeCorrector:
+    def __init__(self, outcome: Correction | Exception = CORRECTED) -> None:
+        self.outcome = outcome
+        self.calls: list[tuple[bytes, PageHeader, Mapping[Orientation, LayoutSettings]]] = []
+
+    def __call__(
+        self, data: bytes, header: PageHeader, layouts: Mapping[Orientation, LayoutSettings]
+    ) -> Correction:
+        self.calls.append((data, header, layouts))
+        if isinstance(self.outcome, Exception):
+            raise self.outcome
+        return self.outcome
+
+
+def test_une_correction_remplace_la_partition_et_les_pdf_sans_reconnaissance(
+    storage: Storage,
+) -> None:
+    job = make_correct_job()
+    storage.write(job.correction_path, b"PK corrige")
+    queue, processor, corrector = FakeQueue(pending=[job]), FakeProcessor(), FakeCorrector()
+
+    assert _runner(queue, storage, processor, corrector=corrector).run_once()
+
+    assert processor.requests == []
+    assert corrector.calls == [(b"PK corrige", job.header, job.layouts)]
+    paths = result_paths(job.id)
+    assert storage.read(paths.musicxml) == CORRECTED.musicxml.encode("utf-8")
+    for engraving in REENGRAVED:
+        assert storage.read(paths.pdf(engraving.orientation)) == engraving.pdf
+    [(done, success)] = queue.successes
+    assert done == job
+    assert success == CorrectionSuccess(
+        {orientation: paths.pdf(orientation) for orientation in Orientation},
+        describe_correction(CORRECTED),
+    )
+
+
+def test_une_correction_illisible_est_expliquee_sans_toucher_a_la_partie(
+    storage: Storage,
+) -> None:
+    job = make_correct_job()
+    storage.write(job.correction_path, b"%PDF")
+    storage.write(result_paths(job.id).musicxml, b"<score-partwise/>")
+    queue = FakeQueue(pending=[job])
+    corrector = FakeCorrector(ValidationError("Ce fichier n'est pas un MusicXML lisible."))
+
+    assert _runner(queue, storage, corrector=corrector).run_once()
+
+    [failure] = queue.failures
+    assert (failure.message, failure.retry_in_s) == (
+        "Ce fichier n'est pas un MusicXML lisible.",
+        None,
+    )
+    assert storage.read(result_paths(job.id).musicxml) == b"<score-partwise/>"
+
+
+def test_une_correction_introuvable_echoue_sans_nouvelle_tentative(storage: Storage) -> None:
+    queue = FakeQueue(pending=[make_correct_job()])
+    assert _runner(queue, storage, corrector=FakeCorrector()).run_once()
+    [failure] = queue.failures
+    assert (failure.message, failure.retry_in_s) == (MISSING_CORRECTION, None)

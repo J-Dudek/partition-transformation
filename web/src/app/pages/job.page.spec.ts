@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { engravingRules, filePart, job, result } from '../../testing/fixtures';
-import { AUTOMATIC_LAYOUT, JobFilePart } from '../core/api.models';
+import { AUTOMATIC_LAYOUT, Issue, JobFilePart } from '../core/api.models';
 import { EngravingRulesService } from '../core/engraving-rules.service';
 import { JobsService } from '../core/jobs.service';
 import { POLL_INTERVAL } from '../core/poller';
@@ -17,6 +17,7 @@ describe('JobPage', () => {
     publish: vi.fn(),
     delete: vi.fn(),
     engrave: vi.fn(),
+    correct: vi.fn(),
     publishFile: vi.fn(),
     deleteFile: vi.fn(),
     files: vi.fn((id: string) => ({
@@ -54,8 +55,17 @@ describe('JobPage', () => {
     musicXml.mockReset().mockResolvedValue('<score-partwise/>');
     service.delete.mockReset().mockResolvedValue(null);
     service.engrave.mockReset();
+    service.correct.mockReset();
     service.publishFile.mockReset().mockResolvedValue([]);
     service.deleteFile.mockReset().mockResolvedValue(null);
+  });
+
+  it('rappelle pendant l’attente que le courriel demandé préviendra de la fin', async () => {
+    service.get.mockResolvedValue(job({ status: 'RUNNING', notifyByEmail: true }));
+    const { element } = await open();
+    expect(element.textContent).toContain(
+      'Vous recevrez un courriel à la fin du traitement : vous pouvez fermer cette page.',
+    );
   });
 
   it("suit le traitement jusqu'au résultat", async () => {
@@ -68,6 +78,7 @@ describe('JobPage', () => {
     const { fixture, element } = await open();
     expect(element.textContent).toContain('En file d’attente');
     expect(element.querySelector('app-notes-loader')).not.toBeNull();
+    expect(element.textContent).not.toContain('Vous recevrez un courriel');
 
     await vi.waitFor(async () => {
       await fixture.whenStable();
@@ -174,7 +185,7 @@ describe('JobPage', () => {
     const button = (root: HTMLElement, text: string) =>
       [...root.querySelectorAll('button')].find((b) => b.textContent?.includes(text))!;
     const originals = () =>
-      [...dialog.querySelectorAll<HTMLImageElement>('.originals img')].map((page) => [
+      [...dialog.querySelectorAll<HTMLImageElement>('app-original-pages img')].map((page) => [
         page.getAttribute('src'),
         page.alt,
       ]);
@@ -197,6 +208,57 @@ describe('JobPage', () => {
     expect(originals()).toEqual([]);
     // la page garde la vue choisie en plein écran
     expect(element.querySelector<HTMLInputElement>('input#view-landscape')!.checked).toBe(true);
+  });
+
+  it('montre sur l’original la mesure qu’une anomalie signale', async () => {
+    emulateDialogs();
+    const flagged: Issue = {
+      severity: 'avertissement',
+      code: 'duree-mesure',
+      message: 'Mesure 4 : 3 temps au lieu de 4.',
+      measure: 4,
+      part: null,
+    };
+    const unplaced: Issue = { ...flagged, message: 'Mesure 9 : note hors tessiture.', measure: 9 };
+    service.get.mockResolvedValue(
+      job({
+        status: 'SUCCEEDED',
+        result: result({
+          originalPages: 2,
+          issues: [flagged, unplaced],
+          measures: [{ measure: 4, page: 2, x: 0.1, y: 0.25, width: 0.3, height: 0.05 }],
+        }),
+      }),
+    );
+    const { fixture, element } = await open();
+    const dialog = element.querySelector('dialog')!;
+    const located = () => dialog.querySelector<HTMLElement>('.located');
+    const locate = [...element.querySelectorAll<HTMLButtonElement>('.issues button.locate')];
+    expect(locate.map((candidate) => candidate.textContent?.trim())).toEqual([
+      'Voir sur l’original (mesure 4)',
+    ]);
+
+    locate[0].click();
+    await fixture.whenStable();
+
+    expect(dialog.open).toBe(true);
+    const frame = located()!;
+    expect(frame.closest('a')!.getAttribute('href')).toBe('/api/jobs/job-1/original/2');
+    expect([frame.style.left, frame.style.top, frame.style.width, frame.style.height]).toEqual([
+      '10%',
+      '25%',
+      '30%',
+      '5%',
+    ]);
+    expect(dialog.querySelector('app-original-pages [aria-live]')!.textContent).toContain(
+      'Mesure 4 encadrée, page 2',
+    );
+
+    button(dialog, 'Quitter').click();
+    await fixture.whenStable();
+    button(element, 'Comparer avec l’original').click();
+    await fixture.whenStable();
+    expect(located()).toBeNull();
   });
 
   it('ne propose pas l’original quand le traitement ne l’a pas gardé', async () => {
@@ -266,7 +328,12 @@ describe('JobPage', () => {
 
   it('signale l’échec de la dernière regravure, la mise en page précédente restant valable', async () => {
     service.get.mockResolvedValue(
-      job({ status: 'SUCCEEDED', result: result(), errorMessage: 'Mise en page impossible.' }),
+      job({
+        status: 'SUCCEEDED',
+        kind: 'ENGRAVE',
+        result: result(),
+        errorMessage: 'Mise en page impossible.',
+      }),
     );
     const { element } = await open();
     expect(element.textContent).toContain('La dernière regravure a échoué');
@@ -274,10 +341,126 @@ describe('JobPage', () => {
     expect(element.textContent).toContain('Télécharger le PDF vertical');
   });
 
-  it('ne propose plus d’ajuster une partie publiée', async () => {
+  it('ne propose plus d’ajuster une partie publiée, mais la corrige encore', async () => {
     service.get.mockResolvedValue(job({ status: 'SUCCEEDED', result: result(), partId: 'part-1' }));
     const { element } = await open();
     expect(element.textContent).not.toContain('Ajuster la mise en page');
+    expect(element.textContent).toContain('Corriger les notes');
+    expect(element.textContent).toContain('Remplacer par un MusicXML corrigé');
+    expect(element.textContent).toContain('Une correction des notes l’y remplace');
+  });
+
+  it('remplace la lecture par le MusicXML corrigé puis suit sa gravure', async () => {
+    service.get.mockResolvedValue(job({ status: 'SUCCEEDED', result: result() }));
+    const pending = job({
+      status: 'PENDING',
+      reengraving: true,
+      kind: 'CORRECT',
+      result: result(),
+    });
+    service.correct.mockResolvedValue(pending);
+    const { fixture, element } = await open();
+    const input = element.querySelector<HTMLInputElement>('.correct input[type="file"]')!;
+    expect(input.closest('label')!.textContent).toContain('Remplacer par un MusicXML corrigé');
+    expect(input.accept).toBe('.musicxml,.mxl,.xml');
+    const file = new File(['<score-partwise/>'], 'partie.musicxml');
+    service.get.mockResolvedValueOnce(pending);
+
+    Object.defineProperty(input, 'files', { value: [file] });
+    input.dispatchEvent(new Event('change'));
+
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(element.textContent).toContain('Contrôle et gravure de votre MusicXML corrigé');
+    });
+    expect(service.correct).toHaveBeenCalledWith('job-1', file);
+    service.get.mockResolvedValue(
+      job({ status: 'SUCCEEDED', kind: 'CORRECT', result: result({ corrected: true }) }),
+    );
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(element.textContent).toContain('MusicXML corrigé par vos soins');
+    });
+  });
+
+  it('corrige les notes dans l’éditeur, depuis la mesure qu’une anomalie signale', async () => {
+    emulateDialogs();
+    musicXml.mockResolvedValue(
+      '<score-partwise><part-list><score-part id="P1"/></part-list><part id="P1">' +
+        '<measure number="4"><attributes><divisions>1</divisions>' +
+        '<time><beats>4</beats><beat-type>4</beat-type></time>' +
+        '<clef><sign>G</sign><line>2</line></clef></attributes>' +
+        '<note><pitch><step>C</step><octave>5</octave></pitch><duration>4</duration>' +
+        '<type>whole</type></note></measure></part></score-partwise>',
+    );
+    const flagged: Issue = {
+      severity: 'avertissement',
+      code: 'duree-mesure',
+      message: 'Mesure 4 : 3 temps au lieu de 4.',
+      measure: 4,
+      part: null,
+    };
+    service.get.mockResolvedValue(
+      job({ status: 'SUCCEEDED', result: result({ issues: [flagged] }) }),
+    );
+    const pending = job({
+      status: 'PENDING',
+      reengraving: true,
+      kind: 'CORRECT',
+      result: result(),
+    });
+    service.correct.mockResolvedValue(pending);
+    const { fixture, element } = await open();
+    const editor = () => element.querySelector<HTMLElement>('app-note-editor');
+
+    button(element, 'Corriger la mesure 4').click();
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(editor()?.querySelector('dialog')?.open).toBe(true);
+    });
+    expect(editor()!.querySelector('#note-editor-selection')!.textContent).toContain(
+      'Mesure 4 · ronde · do 4',
+    );
+
+    service.get.mockResolvedValueOnce(pending);
+    editor()!
+      .querySelector('.score')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+    await fixture.whenStable();
+    button(editor()!, 'Enregistrer').click();
+
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(element.textContent).toContain('Contrôle et gravure de votre MusicXML corrigé');
+    });
+    expect(editor()).toBeNull();
+    const [id, file] = service.correct.mock.calls[0] as [string, File];
+    expect(id).toBe('job-1');
+    expect(await file.text()).toContain('<step>D</step>');
+  });
+
+  it('explique pourquoi le MusicXML corrigé n’a pas été pris en compte', async () => {
+    service.get.mockResolvedValue(
+      job({
+        status: 'SUCCEEDED',
+        kind: 'CORRECT',
+        result: result(),
+        errorMessage: 'Ce fichier n’est pas un MusicXML lisible.',
+      }),
+    );
+    const { element } = await open();
+    expect(element.textContent).toContain('Le MusicXML corrigé n’a pas été pris en compte');
+    expect(element.textContent).toContain('Ce fichier n’est pas un MusicXML lisible.');
+    expect(element.textContent).toContain('La partie précédente est conservée.');
+    expect(element.textContent).not.toContain('La dernière regravure a échoué');
+  });
+
+  it('propose d’envoyer la partie corrigée quand la reconnaissance est douteuse', async () => {
+    service.get.mockResolvedValue(
+      job({ status: 'SUCCEEDED', result: result({ needsReview: true }) }),
+    );
+    const { element } = await open();
+    expect(element.textContent).toContain('« Remplacer par un MusicXML corrigé »');
   });
 
   it('mène aux autres parties découpées dans le même fichier', async () => {

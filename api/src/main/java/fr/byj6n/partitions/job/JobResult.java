@@ -11,6 +11,8 @@ import org.jspecify.annotations.Nullable;
  *
  * @param originalPages pages de l'original d'où vient la partie, montrées à côté de la gravure ; aucune
  *     pour un traitement plus ancien ou quand le worker n'a pas pu les apparier
+ * @param measures cadre de chaque mesure sur l'original, quand Audiveris les a placées sans ambiguïté
+ * @param corrected les notes viennent du MusicXML corrigé par le musicien, plus de la reconnaissance
  */
 public record JobResult(
         Metadata metadata,
@@ -19,7 +21,9 @@ public record JobResult(
         Engravings engravings,
         @Nullable String transposition,
         List<Integer> skippedPages,
-        @JsonSetter(nulls = Nulls.AS_EMPTY) int originalPages) {
+        @JsonSetter(nulls = Nulls.AS_EMPTY) int originalPages,
+        @JsonSetter(nulls = Nulls.AS_EMPTY) List<MeasureBox> measures,
+        @JsonSetter(nulls = Nulls.AS_EMPTY) boolean corrected) {
 
     /** Gravure de la partie dans chaque sens de page A5. */
     public record Engravings(Engraving portrait, Engraving landscape) {}
@@ -37,6 +41,14 @@ public record JobResult(
             @Nullable String instrument,
             @Nullable Integer pupitre,
             String partLabel) {}
+
+    /**
+     * Cadre d'une mesure sur l'original, en fractions de la largeur et de la hauteur de sa page.
+     *
+     * @param measure numéro de la mesure, celui des anomalies
+     * @param page page de l'original, à partir de 1
+     */
+    public record MeasureBox(int measure, int page, double x, double y, double width, double height) {}
 
     /** @param severity « avertissement » ou « erreur » */
     public record Issue(

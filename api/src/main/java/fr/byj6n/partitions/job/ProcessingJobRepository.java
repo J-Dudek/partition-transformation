@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -34,6 +35,23 @@ interface ProcessingJobRepository extends JpaRepository<ProcessingJob, UUID> {
 
     Optional<ProcessingJob> findByPublicTokenHash(byte[] publicTokenHash);
 
+    /**
+     * Traitements terminés dont le membre attend un e-mail, verrouillés jusqu'à la fin de la
+     * transaction : deux instances de l'API ne préviennent pas deux fois.
+     */
+    @Query(value = """
+                    SELECT id FROM processing_job
+                     WHERE notify_by_email AND notified_at IS NULL AND status IN ('SUCCEEDED', 'FAILED')
+                     ORDER BY finished_at
+                     LIMIT :limit
+                       FOR UPDATE SKIP LOCKED
+                    """, nativeQuery = true)
+    List<UUID> lockFinishedToNotify(int limit);
+
+    @Modifying
+    @Query(value = "UPDATE processing_job SET notified_at = now() WHERE id IN (:ids)", nativeQuery = true)
+    void markNotified(Collection<UUID> ids);
+
     /** Essais publics terminés (réussis ou échoués) avant {@code limit}. */
     List<ProcessingJob> findBySubmittedByIsNullAndFinishedAtBefore(Instant limit);
 
@@ -55,19 +73,26 @@ interface ProcessingJobRepository extends JpaRepository<ProcessingJob, UUID> {
     int deleteUnlessRunning(UUID id);
 
     /**
-     * Remet en file une partie prête pour la regraver avec ces réglages (JSON lu par le worker). La
-     * condition est vérifiée par PostgreSQL : une partie en cours de traitement, ou publiée entre-temps,
-     * n'est pas touchée. {@code finished_at} est gardé : la conservation d'un essai ne repart pas.
+     * Remet en file une partie prête pour la regraver ({@code ENGRAVE}, avec ces réglages) ou la
+     * remplacer par un MusicXML corrigé ({@code CORRECT}, avec les derniers réglages demandés). La
+     * condition est vérifiée par PostgreSQL : une partie en cours de traitement n'est pas touchée, ni
+     * une partie publiée entre-temps s'il s'agit de la regraver (une partie publiée se corrige, le
+     * catalogue suivant ses fichiers). {@code finished_at} est gardé : la conservation d'un essai ne
+     * repart pas.
      *
-     * @return 1 si la regravure est demandée, 0 sinon
+     * @param kind nom d'un {@link JobKind} autre que {@code PROCESS}
+     * @param layout réglages (JSON lu par le worker) ; {@code null} garde les derniers demandés
+     * @return 1 si la demande est enregistrée, 0 sinon
      */
     @Modifying(clearAutomatically = true)
     @Query(value = """
                     UPDATE processing_job
-                       SET kind = 'ENGRAVE', layout = CAST(:layout AS jsonb), status = 'PENDING',
-                           attempts = 0, run_after = now(), error_message = NULL, error_details = NULL
+                       SET kind = :kind, layout = COALESCE(CAST(:layout AS jsonb), layout),
+                           status = 'PENDING', attempts = 0, run_after = now(),
+                           error_message = NULL, error_details = NULL
                      WHERE id = :id AND status = 'SUCCEEDED'
-                       AND NOT EXISTS (SELECT 1 FROM part WHERE part.job_id = processing_job.id)
+                       AND (:kind = 'CORRECT'
+                            OR NOT EXISTS (SELECT 1 FROM part WHERE part.job_id = processing_job.id))
                     """, nativeQuery = true)
-    int requestEngraving(UUID id, String layout);
+    int requestRevision(UUID id, String kind, @Nullable String layout);
 }

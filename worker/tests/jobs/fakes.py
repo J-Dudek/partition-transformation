@@ -4,7 +4,16 @@ import threading
 import uuid
 from dataclasses import dataclass, field
 
-from jobs.model import EngraveJob, EngravingSuccess, Job, JobSuccess, QueuedJob
+from jobs.model import (
+    CorrectionSuccess,
+    CorrectJob,
+    EngraveJob,
+    EngravingSuccess,
+    Job,
+    JobSuccess,
+    QueuedJob,
+)
+from jobs.storage import result_paths
 from pipeline.config import Orientation
 from pipeline.layout import LayoutSettings
 from pipeline.metadata import MetadataOverrides
@@ -42,6 +51,21 @@ def make_engrave_job(*, musicxml_path: str | None = None, attempts: int = 1) -> 
     )
 
 
+def make_correct_job(*, attempts: int = 1) -> CorrectJob:
+    job_id = uuid.uuid4()
+    return CorrectJob(
+        id=job_id,
+        correction_path=result_paths(job_id).correction,
+        header=PageHeader("Marche", "Trompette Sib 2"),
+        layouts={Orientation.PORTRAIT: LayoutSettings(measures_per_system=4)},
+        attempts=attempts,
+        max_attempts=3,
+    )
+
+
+type Success = JobSuccess | EngravingSuccess | CorrectionSuccess
+
+
 @dataclass
 class Failure:
     job: QueuedJob
@@ -54,8 +78,8 @@ class Failure:
 class FakeQueue:
     pending: list[QueuedJob] = field(default_factory=list[QueuedJob])
     claims: list[tuple[str, float]] = field(default_factory=list[tuple[str, float]])
-    successes: list[tuple[QueuedJob, JobSuccess | EngravingSuccess]] = field(
-        default_factory=list[tuple[QueuedJob, JobSuccess | EngravingSuccess]]
+    successes: list[tuple[QueuedJob, Success]] = field(
+        default_factory=list[tuple[QueuedJob, Success]]
     )
     failures: list[Failure] = field(default_factory=list[Failure])
     released_for: list[str] = field(default_factory=list[str])
@@ -69,9 +93,7 @@ class FakeQueue:
         self.claims.append((worker_id, lease_s))
         return self.pending.pop(0) if self.pending else None
 
-    def succeed(
-        self, job: QueuedJob, worker_id: str, success: JobSuccess | EngravingSuccess
-    ) -> bool:
+    def succeed(self, job: QueuedJob, worker_id: str, success: Success) -> bool:
         self.successes.append((job, success))
         return self.keep_lease
 

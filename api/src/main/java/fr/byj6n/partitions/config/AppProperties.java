@@ -40,10 +40,12 @@ public record AppProperties(
     /**
      * @param from expéditeur des e-mails
      * @param async envoi en arrière-plan : la réponse ne trahit pas l'existence d'un compte
+     * @param finishedJobsEvery intervalle de recherche des traitements terminés à annoncer par e-mail
      */
     public record Mail(
             @DefaultValue("partitions@localhost") @Email String from,
-            @DefaultValue("true") boolean async) {}
+            @DefaultValue("true") boolean async,
+            @DefaultValue("PT15S") Duration finishedJobsEvery) {}
 
     /**
      * @param ttl durée de validité d'un lien de connexion

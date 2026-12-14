@@ -145,6 +145,16 @@ describe('JobsService', () => {
     expect((await pending).reengraving).toBe(true);
   });
 
+  it('envoie le MusicXML corrigé de la partie', async () => {
+    const file = new File(['<score-partwise/>'], 'partie.musicxml');
+    const pending = service.correct('job-1', file);
+    const request = http.expectOne('/api/jobs/job-1/musicxml');
+    expect(request.request.method).toBe('POST');
+    expect(((request.request.body as FormData).get('file') as File).name).toBe('partie.musicxml');
+    request.flush(job({ status: 'PENDING', reengraving: true, kind: 'CORRECT' }));
+    expect((await pending).kind).toBe('CORRECT');
+  });
+
   it('supprime un dépôt', async () => {
     const pending = service.delete('job-1');
     const request = http.expectOne('/api/jobs/job-1');

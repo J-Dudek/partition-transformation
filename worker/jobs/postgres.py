@@ -13,16 +13,20 @@ from psycopg.rows import DictRow, dict_row
 from psycopg.types.json import Jsonb
 
 from jobs.model import (
+    CorrectJob,
     EngraveJob,
     EngravingSuccess,
     Job,
     JobSuccess,
+    JsonObject,
     PartOutput,
     QueuedJob,
+    Success,
     header_from_metadata,
     parse_layouts,
 )
 from jobs.queue import QueueUnavailableError
+from jobs.storage import result_paths
 from pipeline.config import Orientation
 from pipeline.metadata import MetadataOverrides
 
@@ -41,9 +45,9 @@ UPDATE processing_job
  WHERE id = (SELECT id
                FROM processing_job
               WHERE status = 'PENDING' AND run_after <= now()
-              -- regravures d'abord (quelques secondes, le musicien attend), puis membres,
-              -- puis essais sans compte
-              ORDER BY kind <> 'ENGRAVE', submitted_by IS NULL, created_at
+              -- regravures et corrections d'abord (quelques secondes, le musicien attend),
+              -- puis membres, puis essais sans compte
+              ORDER BY kind = 'PROCESS', submitted_by IS NULL, created_at
               FOR UPDATE SKIP LOCKED
               LIMIT 1)
 RETURNING id, kind, source_path, original_filename, title, composer, arranger, instrument,
@@ -81,19 +85,20 @@ ON CONFLICT (id) DO UPDATE
        finished_at = EXCLUDED.finished_at
 """
 
-# Regravure : seules les gravures du résultat changent ; finished_at reste celui du traitement
-# (la conservation d'un essai sans compte ne repart pas).
-_ENGRAVED: Final = """
+# Regravure ou correction : les clés données remplacent celles du résultat (gravures, et pour
+# une correction le contrôle) ; finished_at reste celui du traitement (la conservation d'un essai
+# sans compte ne repart pas).
+_REVISED: Final = """
 UPDATE processing_job
    SET status = 'SUCCEEDED', locked_by = NULL, locked_until = NULL,
        portrait_pdf_path = %(portrait_pdf)s, landscape_pdf_path = %(landscape_pdf)s,
-       result = jsonb_set(result, '{engravings}', %(engravings)s),
+       result = result || %(update)s,
        error_message = NULL, error_details = NULL
  WHERE id = %(id)s AND status = 'RUNNING' AND locked_by = %(worker)s
 """
 
-# Une regravure en échec définitif garde la gravure précédente : le job redevient SUCCEEDED,
-# avec le message d'erreur à afficher.
+# Une regravure ou une correction en échec définitif garde la partie précédente : le job
+# redevient SUCCEEDED, avec le message d'erreur à afficher.
 _FAIL: Final = """
 WITH decision AS (
     SELECT id, (%(retry)s::float8 IS NOT NULL AND attempts < max_attempts) AS again
@@ -102,12 +107,12 @@ WITH decision AS (
 )
 UPDATE processing_job AS job
    SET status = CASE WHEN decision.again THEN 'PENDING'
-                     WHEN job.kind = 'ENGRAVE' THEN 'SUCCEEDED'
+                     WHEN job.kind <> 'PROCESS' THEN 'SUCCEEDED'
                      ELSE 'FAILED' END,
        run_after = CASE WHEN decision.again
                         THEN now() + make_interval(secs => %(retry)s::float8)
                         ELSE job.run_after END,
-       finished_at = CASE WHEN job.kind = 'ENGRAVE' THEN job.finished_at
+       finished_at = CASE WHEN job.kind <> 'PROCESS' THEN job.finished_at
                           WHEN decision.again THEN NULL
                           ELSE now() END,
        locked_by = NULL, locked_until = NULL,
@@ -119,9 +124,9 @@ UPDATE processing_job AS job
 _RELEASE_ABANDONED: Final = """
 UPDATE processing_job
    SET status = CASE WHEN attempts < max_attempts THEN 'PENDING'
-                     WHEN kind = 'ENGRAVE' THEN 'SUCCEEDED'
+                     WHEN kind <> 'PROCESS' THEN 'SUCCEEDED'
                      ELSE 'FAILED' END,
-       finished_at = CASE WHEN kind = 'ENGRAVE' THEN finished_at
+       finished_at = CASE WHEN kind <> 'PROCESS' THEN finished_at
                           WHEN attempts < max_attempts THEN NULL
                           ELSE now() END,
        locked_by = NULL, locked_until = NULL,
@@ -165,14 +170,16 @@ class PostgresJobQueue:
         row = self._execute(_CLAIM, worker=worker_id, lease=lease_s).fetchone()
         return _job(row) if row else None
 
-    def succeed(
-        self, job: QueuedJob, worker_id: str, success: JobSuccess | EngravingSuccess
-    ) -> bool:
+    def succeed(self, job: QueuedJob, worker_id: str, success: Success) -> bool:
         lease = {"id": job.id, "worker": worker_id}
-        if isinstance(success, EngravingSuccess):
-            engravings = Jsonb(success.engravings)
+        if not isinstance(success, JobSuccess):
+            update: JsonObject = (
+                {"engravings": success.engravings}
+                if isinstance(success, EngravingSuccess)
+                else success.result_update
+            )
             cursor = self._execute(
-                _ENGRAVED, **lease, **_pdfs(success.pdf_paths), engravings=engravings
+                _REVISED, **lease, **_pdfs(success.pdf_paths), update=Jsonb(update)
             )
             return cursor.rowcount == 1
         first, *others = success.parts
@@ -224,17 +231,27 @@ def _outputs(part: PartOutput) -> dict[str, object]:
 
 
 def _job(row: DictRow) -> QueuedJob:
+    job_id = uuid.UUID(str(row["id"]))
     if row["kind"] == "ENGRAVE":
         return EngraveJob(
-            id=uuid.UUID(str(row["id"])),
+            id=job_id,
             musicxml_path=str(row["musicxml_path"]),
             header=header_from_metadata(row["metadata"]),
             layouts=parse_layouts(row["layout"]),
             attempts=int(row["attempts"]),
             max_attempts=int(row["max_attempts"]),
         )
+    if row["kind"] == "CORRECT":
+        return CorrectJob(
+            id=job_id,
+            correction_path=result_paths(job_id).correction,
+            header=header_from_metadata(row["metadata"]),
+            layouts=parse_layouts(row["layout"]),
+            attempts=int(row["attempts"]),
+            max_attempts=int(row["max_attempts"]),
+        )
     return Job(
-        id=uuid.UUID(str(row["id"])),
+        id=job_id,
         source_path=str(row["source_path"]),
         original_filename=row["original_filename"],
         overrides=MetadataOverrides(

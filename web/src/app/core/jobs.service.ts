@@ -100,6 +100,18 @@ export class JobsService {
     return firstValueFrom(this.http.delete(`/api/jobs/${encodeURIComponent(id)}/file`));
   }
 
+  /**
+   * Remplace la lecture d'Audiveris par le MusicXML corrigé dans MuseScore, avant la publication :
+   * le dépôt repasse en cours, le temps du contrôle et de la gravure.
+   */
+  correct(id: string, file: File): Promise<Job> {
+    const body = new FormData();
+    body.append('file', file);
+    return firstValueFrom(
+      this.http.post<Job>(`/api/jobs/${encodeURIComponent(id)}/musicxml`, body),
+    );
+  }
+
   /** Regrave la partie avec ces réglages, avant sa publication : le dépôt repasse en cours. */
   engrave(id: string, request: EngravingRequest): Promise<Job> {
     return firstValueFrom(
