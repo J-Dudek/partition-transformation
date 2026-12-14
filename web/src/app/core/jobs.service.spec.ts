@@ -118,6 +118,20 @@ describe('JobsService', () => {
     expect((await pending).id).toBe('part-1');
   });
 
+  it('publie ou supprime d’un coup toutes les parties du fichier', async () => {
+    const published = service.publishFile('job-1');
+    const publication = http.expectOne('/api/jobs/job-1/file/publication');
+    expect(publication.request.method).toBe('POST');
+    publication.flush([{ id: 'part-1' }, { id: 'part-2' }]);
+    expect((await published).map((part) => part.id)).toEqual(['part-1', 'part-2']);
+
+    const deleted = service.deleteFile('job-1');
+    const deletion = http.expectOne('/api/jobs/job-1/file');
+    expect(deletion.request.method).toBe('DELETE');
+    deletion.flush(null, { status: 204, statusText: '' });
+    await deleted;
+  });
+
   it('demande une regravure avec les réglages des deux sens', async () => {
     const settings = {
       portrait: { staffHeightMm: 7.2, systemSpacing: null, measuresPerSystem: 4 },
@@ -145,5 +159,6 @@ describe('JobsService', () => {
     expect(files.pdfUrl('landscape')).toBe('/api/jobs/job-1/pdf?orientation=landscape');
     expect(files.musicXmlUrl).toBe('/api/jobs/job-1/musicxml');
     expect(files.originalUrl(2)).toBe('/api/jobs/job-1/original/2');
+    expect(files.archiveUrl).toBe('/api/jobs/job-1/file/archive');
   });
 });

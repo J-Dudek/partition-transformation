@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { EngravingRequest, Job, JobStatus, Part, SubmitJobFields } from './api.models';
+import { EngravingRequest, Job, JobFilePart, JobStatus, Part, SubmitJobFields } from './api.models';
 import { JobFiles, jobFiles } from './job-files';
 
 /** Taille maximale acceptée par l'API (multipart 40 Mo). */
@@ -20,7 +20,12 @@ export function isActive(job: Pick<Job, 'status'>): boolean {
 
 /** Un dépôt se supprime, sauf pendant son traitement et tant que sa partie est au catalogue. */
 export function isDeletable(job: Pick<Job, 'status' | 'partId'>): boolean {
-  return job.status !== 'RUNNING' && !job.partId;
+  return isPartDeletable({ status: job.status, published: Boolean(job.partId) });
+}
+
+/** Même règle pour une partie du fichier, vue depuis une autre. */
+export function isPartDeletable(part: Pick<JobFilePart, 'status' | 'published'>): boolean {
+  return part.status !== 'RUNNING' && !part.published;
 }
 
 /** Construit le corps multipart : seuls les champs renseignés sont envoyés. */
@@ -81,6 +86,18 @@ export class JobsService {
     return firstValueFrom(
       this.http.post<Part>(`/api/jobs/${encodeURIComponent(id)}/publication`, null),
     );
+  }
+
+  /** Publie d'un coup les parties prêtes du fichier dont vient ce dépôt. */
+  publishFile(id: string): Promise<Part[]> {
+    return firstValueFrom(
+      this.http.post<Part[]>(`/api/jobs/${encodeURIComponent(id)}/file/publication`, null),
+    );
+  }
+
+  /** Supprime toutes les parties du fichier dont vient ce dépôt, et le fichier. */
+  deleteFile(id: string): Promise<unknown> {
+    return firstValueFrom(this.http.delete(`/api/jobs/${encodeURIComponent(id)}/file`));
   }
 
   /** Regrave la partie avec ces réglages, avant sa publication : le dépôt repasse en cours. */

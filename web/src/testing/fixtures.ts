@@ -1,6 +1,7 @@
 import {
   EngravingRules,
   Job,
+  JobFilePart,
   JobResult,
   Member,
   Part,
@@ -49,6 +50,19 @@ export function result(overrides: Partial<JobResult> = {}): JobResult {
   };
 }
 
+/** Partie du fichier d'un dépôt, prête et pas encore publiée par défaut. */
+export function filePart(overrides: Partial<JobFilePart> = {}): JobFilePart {
+  return {
+    id: 'job-1',
+    number: 1,
+    label: null,
+    status: 'SUCCEEDED',
+    published: false,
+    needsReview: false,
+    ...overrides,
+  };
+}
+
 export function job(overrides: Partial<Job> = {}): Job {
   return {
     id: 'job-1',
@@ -70,7 +84,7 @@ export function job(overrides: Partial<Job> = {}): Job {
     finishedAt: null,
     partId: null,
     partNumber: 1,
-    fileParts: [{ id: 'job-1', number: 1, label: null }],
+    fileParts: [filePart()],
     ...overrides,
   };
 }

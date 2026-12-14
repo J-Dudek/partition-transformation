@@ -66,5 +66,6 @@ describe('PublicJobsService', () => {
     expect(files.pdfUrl('portrait')).toBe('/api/public/jobs/jeton/pdf?orientation=portrait&part=2');
     expect(files.musicXmlUrl).toBe('/api/public/jobs/jeton/musicxml?part=2');
     expect(files.originalUrl(1)).toBe('/api/public/jobs/jeton/original/1?part=2');
+    expect(files.archiveUrl).toBe('/api/public/jobs/jeton/file/archive?part=2');
   });
 });

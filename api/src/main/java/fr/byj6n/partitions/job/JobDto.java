@@ -10,7 +10,8 @@ import org.jspecify.annotations.Nullable;
  * @param errorMessage message destiné au musicien quand le traitement, ou la dernière regravure, a échoué
  * @param partId partie du catalogue issue de ce traitement, une fois publiée
  * @param partNumber rang de la partie dans le fichier déposé, à partir de 1
- * @param fileParts parties tirées du même fichier, celle-ci comprise, dans leur ordre
+ * @param fileParts parties tirées du même fichier, celle-ci comprise, dans leur ordre, avec leur état
+ *     pour agir sur toutes à la fois (publier, télécharger, supprimer)
  */
 public record JobDto(
         UUID id,
@@ -26,6 +27,11 @@ public record JobDto(
         int partNumber,
         List<FilePart> fileParts) {
 
-    /** @param label libellé de la partie, une fois reconnue */
-    public record FilePart(UUID id, int number, @Nullable String label) {}
+    /**
+     * @param label libellé de la partie, une fois reconnue
+     * @param published partie publiée au catalogue
+     * @param needsReview reconnaissance à relire avant publication
+     */
+    public record FilePart(
+            UUID id, int number, @Nullable String label, JobStatus status, boolean published, boolean needsReview) {}
 }

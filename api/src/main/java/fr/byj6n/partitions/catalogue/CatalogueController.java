@@ -36,6 +36,12 @@ class CatalogueController {
                 .body(part);
     }
 
+    /** Publie d'un coup les parties prêtes du fichier dont vient ce traitement. */
+    @PostMapping(ApiPaths.JOBS + "/{jobId}/file/publication")
+    List<PartDto> publishFile(@CurrentMember MemberIdentity me, @PathVariable UUID jobId) {
+        return catalogue.publishFile(me, jobId);
+    }
+
     @GetMapping(ApiPaths.PIECES)
     List<PieceSummary> search(@RequestParam(name = "q", required = false) @Nullable String query) {
         return catalogue.search(query);

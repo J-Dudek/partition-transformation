@@ -61,6 +61,19 @@ class JobController {
         jobs.delete(me, id);
     }
 
+    /** Supprime toutes les parties tirées du même fichier, et le fichier (aucune publiée ni en cours). */
+    @DeleteMapping(ApiPaths.JOBS + "/{id}/file")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void deleteFile(@CurrentMember MemberIdentity me, @PathVariable UUID id) {
+        jobs.deleteFile(me, id);
+    }
+
+    /** PDF de chaque partie prête du même fichier, dans les deux sens, en une archive ZIP. */
+    @GetMapping(ApiPaths.JOBS + "/{id}/file/archive")
+    ResponseEntity<Resource> archive(@CurrentMember MemberIdentity me, @PathVariable UUID id) {
+        return jobs.archive(me, id).toResponse();
+    }
+
     /** Regrave la partie avec d'autres réglages de mise en page, avant sa publication. */
     @PostMapping(ApiPaths.JOBS + "/{id}/engraving")
     @ResponseStatus(HttpStatus.ACCEPTED)

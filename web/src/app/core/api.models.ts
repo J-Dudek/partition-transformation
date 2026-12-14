@@ -161,9 +161,14 @@ export interface Job extends JobState {
   fileParts: JobFilePart[];
 }
 
-/** Partie du fichier, chacune étant un dépôt à part. */
+/** Partie du fichier, chacune étant un dépôt à part, avec son état pour agir sur toutes à la fois. */
 export interface JobFilePart extends FilePart {
   id: string;
+  status: JobStatus;
+  /** Publiée au catalogue. */
+  published: boolean;
+  /** Reconnaissance à relire avant publication. */
+  needsReview: boolean;
 }
 
 /** Essai sans compte, retrouvé par le jeton secret de son lien. */

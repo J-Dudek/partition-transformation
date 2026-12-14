@@ -23,6 +23,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -48,6 +49,10 @@ public class JobService {
             "Cette partition est en cours de traitement : elle pourra être supprimée une fois terminée.";
     static final String PUBLISHED =
             "Cette partie est publiée au catalogue : un administrateur doit d'abord l'en retirer.";
+    public static final String FILE_IN_PROGRESS =
+            "Une partie de ce fichier est en cours de traitement : réessayez une fois le traitement terminé.";
+    static final String FILE_PUBLISHED = "Une partie de ce fichier est publiée au catalogue : supprimez les autres"
+            + " une à une, ou demandez à un administrateur de la retirer.";
     static final String NOT_ENGRAVABLE = "Seule une partition prête peut être regravée.";
     static final String PUBLIC_NOT_FOUND = "Ce lien d'essai a expiré ou n'existe pas.";
     static final String SATURATED = "Trop d'essais en cours : réessayez dans quelques minutes.";
@@ -93,7 +98,7 @@ public class JobService {
                 form,
                 (id, source, filename, request) ->
                         ProcessingJob.submitted(id, source, filename, request, actor.id(), clock.instant()));
-        return toDto(job, null, List.of(job));
+        return toDto(job, Map.of(), List.of(job));
     }
 
     /**
@@ -159,18 +164,23 @@ public class JobService {
     public List<JobDto> recent(MemberIdentity actor) {
         List<ProcessingJob> recent =
                 jobs.findBySubmittedByOrderByCreatedAtDescPartNumberAsc(actor.id(), Limit.of(RECENT_JOBS));
-        Map<UUID, UUID> published = publications.partIdsByJob(
-                recent.stream().map(ProcessingJob::getId).toList());
         Map<String, List<ProcessingJob>> files = partsByFile(recent);
+        Map<UUID, UUID> published = publications.partIdsByJob(
+                ids(files.values().stream().flatMap(List::stream).toList()));
         return recent.stream()
-                .map(job ->
-                        toDto(job, published.get(job.getId()), files.getOrDefault(job.getSourcePath(), List.of(job))))
+                .map(job -> toDto(job, published, files.getOrDefault(job.getSourcePath(), List.of(job))))
                 .toList();
     }
 
     public JobDto get(MemberIdentity actor, UUID id) {
         ProcessingJob job = findVisible(actor, id);
-        return toDto(job, publications.partIdsByJob(List.of(id)).get(id), fileParts(job));
+        List<ProcessingJob> file = fileParts(job);
+        return toDto(job, publications.partIdsByJob(ids(file)), file);
+    }
+
+    /** Parties tirées du même fichier qu'un traitement visible par ce membre, celui-ci compris, dans leur ordre. */
+    public List<ProcessingJob> fileOf(MemberIdentity actor, UUID id) {
+        return fileParts(findVisible(actor, id));
     }
 
     /**
@@ -209,6 +219,23 @@ public class JobService {
     }
 
     /**
+     * Supprime toutes les parties tirées du même fichier, et le fichier : tout ou rien, refusé si l'une
+     * d'elles est au catalogue ou en cours de traitement.
+     */
+    @Transactional
+    public void deleteFile(MemberIdentity actor, UUID id) {
+        List<ProcessingJob> file = fileOf(actor, id);
+        if (!publications.partIdsByJob(ids(file)).isEmpty()) {
+            throw ApiException.conflict(FILE_PUBLISHED);
+        }
+        for (ProcessingJob part : file) {
+            if (!remove(part)) {
+                throw ApiException.conflict(FILE_IN_PROGRESS); // annule les suppressions déjà faites
+            }
+        }
+    }
+
+    /**
      * Regrave la partie avec les réglages du musicien, sans nouvelle reconnaissance : refusé tant que
      * la partition n'est pas prête, et une fois sa partie publiée.
      */
@@ -232,6 +259,30 @@ public class JobService {
     /** Fichier produit, pour l'aperçu avant publication. */
     public Download download(MemberIdentity actor, UUID id, FileKind kind) {
         return download(findVisible(actor, id), kind);
+    }
+
+    /** PDF de chaque partie prête du fichier, dans les deux sens, en une archive ZIP. */
+    public Download archive(MemberIdentity actor, UUID id) {
+        return archive(fileOf(actor, id));
+    }
+
+    /** Archive des PDF de toutes les parties du fichier d'un essai, ouverte depuis l'une d'elles. */
+    public Download trialArchive(String token, int part) {
+        return archive(fileParts(findTrial(token, part)));
+    }
+
+    private Download archive(List<ProcessingJob> file) {
+        List<ProcessingJob> ready = file.stream()
+                .filter(part -> part.getStatus() == JobStatus.SUCCEEDED)
+                .toList();
+        if (ready.isEmpty()) {
+            throw ApiException.conflict(NOT_READY);
+        }
+        List<Download> pdfs = ready.stream()
+                .flatMap(part ->
+                        Stream.of(FileKind.PORTRAIT_PDF, FileKind.LANDSCAPE_PDF).map(kind -> download(part, kind)))
+                .toList();
+        return Download.archive(pdfs, result(ready.getFirst()).metadata().title());
     }
 
     private Download download(ProcessingJob job, FileKind kind) {
@@ -369,7 +420,12 @@ public class JobService {
         return result == null ? null : result.metadata().partLabel();
     }
 
-    private JobDto toDto(ProcessingJob job, @Nullable UUID partId, List<ProcessingJob> fileParts) {
+    private static List<UUID> ids(Collection<ProcessingJob> listed) {
+        return listed.stream().map(ProcessingJob::getId).toList();
+    }
+
+    /** @param published partie du catalogue de chaque traitement publié */
+    private JobDto toDto(ProcessingJob job, Map<UUID, UUID> published, List<ProcessingJob> fileParts) {
         return new JobDto(
                 job.getId(),
                 job.getStatus(),
@@ -380,11 +436,20 @@ public class JobService {
                 job.getErrorMessage(),
                 job.getCreatedAt(),
                 job.getFinishedAt(),
-                partId,
+                published.get(job.getId()),
                 job.getPartNumber(),
-                fileParts.stream()
-                        .map(part -> new JobDto.FilePart(part.getId(), part.getPartNumber(), label(part)))
-                        .toList());
+                fileParts.stream().map(part -> filePart(part, published)).toList());
+    }
+
+    private JobDto.FilePart filePart(ProcessingJob part, Map<UUID, UUID> published) {
+        JobResult result = readResult(part);
+        return new JobDto.FilePart(
+                part.getId(),
+                part.getPartNumber(),
+                result == null ? null : result.metadata().partLabel(),
+                part.getStatus(),
+                published.containsKey(part.getId()),
+                result != null && result.needsReview());
     }
 
     /**
