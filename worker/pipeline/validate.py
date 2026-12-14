@@ -1,8 +1,9 @@
 """Étape `validate` : contrôle la musique reconnue et fusionne les mouvements.
 
 Les anomalies sont rapportées sans être corrigées : un musicien relit la partie si
-`needs_review` est vrai. Seules les erreurs de lecture sans ambiguïté sont réparées (voir
-`_repair`). Seul un résultat inexploitable lève `ValidationError`.
+`needs_review` est vrai. Seules les erreurs de lecture d'Audiveris sans ambiguïté sont réparées
+(voir `_repair`), jamais le MusicXML corrigé par un musicien, qui fait foi. Seul un résultat
+inexploitable lève `ValidationError`.
 """
 
 import copy
@@ -65,12 +66,13 @@ class ValidationReport:
 
 
 def validate(
-    movements: Sequence[str], *, config: PipelineConfig = DEFAULT_CONFIG
+    movements: Sequence[str], *, config: PipelineConfig = DEFAULT_CONFIG, repair: bool = True
 ) -> ValidationReport:
+    """Contrôle les mouvements lus, réparés d'abord si `repair` (une lecture d'Audiveris)."""
     issues: list[Issue] = []
     repaired: list[str] = []
     for movement in movements:
-        document, fixed = _repair(movement, config)
+        document, fixed = _repair(movement, config) if repair else (movement, [])
         repaired.append(document)
         issues.extend(fixed)
     scores = [_parse(document) for document in repaired]
@@ -124,7 +126,8 @@ def _repair(document: str, config: PipelineConfig) -> tuple[str, list[Issue]]:
       « 8va » jamais refermé faisait graver toute la suite une octave trop bas (les hauteurs
       écrites par Audiveris restent celles imprimées) ;
     - les paroles isolées d'une partie instrumentale : une nuance ou l'avis de copyright lus
-      sous les notes.
+      sous les notes ;
+    - les croches dont le crochet a été lu comme une note (voir `_flag_heads`).
 
     Seul ce qui touche à la musique est signalé, par un avertissement.
     """
@@ -134,6 +137,7 @@ def _repair(document: str, config: PipelineConfig) -> tuple[str, list[Issue]]:
         return document, []  # refusé ensuite par `_parse`
     names = {part.get("id"): part.findtext("part-name") for part in root.iter("score-part")}
     misread: list[_Placed] = []
+    flags: list[_FlagHead] = []
     issues: list[Issue] = []
     for part in root.iter("part"):
         name = names.get(part.get("id")) or None
@@ -158,12 +162,24 @@ def _repair(document: str, config: PipelineConfig) -> tuple[str, list[Issue]]:
             )
             for lyric in lyrics
         ]
-    if not misread:
+        part_flags = _flag_heads(part, name, config)
+        flags += part_flags
+        issues += [
+            flag.phantom.issue(
+                "crochet-lu-comme-note",
+                "accord de deux noires lu à la place d'une croche (son crochet pris pour une "
+                "note), corrigé : à vérifier sur l'original.",
+            )
+            for flag in part_flags
+        ]
+    if not misread and not flags:
         return document, []
     for item in misread:
         item.remove()
     for measure in {id(item.measure): item.measure for item in misread}.values():
         _drop_empty_directions(measure)
+    for flag in flags:
+        flag.repair()
     return write_tree(root), issues
 
 
@@ -243,6 +259,129 @@ def _stray_lyrics(
 def _lyric_text(lyric: ElementTree.Element) -> str:
     """Texte d'une parole, sans sa syllabe (« single », « end »…)."""
     return " ".join(" ".join(text.text or "" for text in lyric.iterfind("text")).split())
+
+
+@dataclass(frozen=True)
+class _FlagHead:
+    """Croche dont le crochet, au bout de la hampe, a été lu comme une seconde note : Audiveris
+    en fait un accord de deux noires (la croche sans crochet, plus une note en trop)."""
+
+    part: ElementTree.Element
+    phantom: _Placed
+    """La note en trop, à retirer."""
+    note: ElementTree.Element
+    """La vraie note, qui redevient une croche."""
+
+    def repair(self) -> None:
+        measure, note = self.phantom.measure, self.note
+        _move_notations(self.phantom.element, note)
+        self.phantom.remove()
+        chord = note.find("chord")
+        if chord is not None:
+            note.remove(chord)
+        duration = int(note.findtext("duration") or "0")  # entier, vérifié par `_flag_head`
+        if duration % 2:
+            _scale_divisions(self.part, 2)
+            duration *= 2
+        half = duration // 2
+        _set_text(note, "duration", str(half))
+        _set_text(note, "type", "eighth")
+        # la voix suivante de la mesure repart d'autant moins loin
+        following = list(measure)[list(measure).index(note) + 1 :]
+        backup = next((element for element in following if element.tag == "backup"), None)
+        if backup is not None:
+            _set_text(backup, "duration", str(int(backup.findtext("duration") or 0) - half))
+
+
+_STEPS = "CDEFGAB"
+# éléments qu'un accord de deux noires ne porte pas quand c'est une croche mal lue
+_NOT_FLAG_HEAD = ("grace", "cue", "rest", "unpitched", "beam", "time-modification")
+
+
+def _flag_heads(
+    part: ElementTree.Element, name: str | None, config: PipelineConfig
+) -> list[_FlagHead]:
+    """Croches lues comme un accord de deux noires dans une partie qui se joue une note à la
+    fois : la seconde note est à l'écart d'un crochet, du côté du bout de la hampe (en dessous
+    pour une hampe en bas)."""
+    played = 0
+    chords: list[tuple[ElementTree.Element, list[ElementTree.Element]]] = []
+    for measure in part.iter("measure"):
+        groups: list[list[ElementTree.Element]] = []
+        for note in measure.iterfind("note"):
+            if note.find("chord") is not None and groups:
+                groups[-1].append(note)
+            else:
+                groups.append([note])
+                played += note.find("rest") is None
+        chords += [(measure, group) for group in groups if len(group) > 1]
+    if len(chords) > config.max_flag_chord_ratio * played:
+        return []
+    found = [_flag_head(part, name, measure, group, config) for measure, group in chords]
+    return [flag for flag in found if flag is not None]
+
+
+def _flag_head(
+    part: ElementTree.Element,
+    name: str | None,
+    measure: ElementTree.Element,
+    group: list[ElementTree.Element],
+    config: PipelineConfig,
+) -> _FlagHead | None:
+    # sens de la hampe, écrit sur chaque note de l'accord ou sur la première seulement
+    stems = {note.findtext("stem") for note in group} - {None}
+    if (
+        len(group) != 2
+        or stems not in ({"up"}, {"down"})
+        or any(note.findtext("type") != "quarter" for note in group)
+        or any(note.find(tag) is not None for note in group for tag in _NOT_FLAG_HEAD)
+        or any(not (note.findtext("duration") or "").isdigit() for note in group)
+    ):
+        return None
+    low, high = sorted(group, key=_degree)
+    lowest, highest = config.flag_head_steps
+    if not lowest <= _degree(high) - _degree(low) <= highest:
+        return None
+    phantom, note = (low, high) if stems == {"down"} else (high, low)
+    if phantom.find("tie") is not None:  # liée : une vraie note (la croche peut l'être)
+        return None
+    return _FlagHead(part, _Placed(name, measure, measure, phantom), note)
+
+
+def _degree(note: ElementTree.Element) -> int:
+    """Hauteur écrite en degrés (sans altération) : 7 par octave."""
+    step, octave = note.findtext("pitch/step") or "C", note.findtext("pitch/octave") or "4"
+    return int(octave) * 7 + _STEPS.index(step)
+
+
+def _move_notations(source: ElementTree.Element, target: ElementTree.Element) -> None:
+    """Accents, nuances, liaisons… d'une note d'accord retirée, gardés sur celle qui reste."""
+    moved = source.find("notations")
+    if moved is None or not len(moved):
+        return
+    notations = target.find("notations")
+    if notations is None:
+        notations = ElementTree.Element("notations")
+        # avant les paroles et le jeu, derniers éléments d'une note
+        tail = [index for index, child in enumerate(target) if child.tag in _AFTER_NOTATIONS]
+        target.insert(tail[0] if tail else len(target), notations)
+    notations.extend(moved)
+
+
+_AFTER_NOTATIONS = frozenset({"lyric", "play", "listen"})
+
+
+def _scale_divisions(part: ElementTree.Element, factor: int) -> None:
+    """Change l'unité de durée d'une partie : divisions, durées et décalages multipliés."""
+    for element in part.iter():
+        if element.tag in ("divisions", "duration", "offset") and element.text:
+            element.text = str(int(element.text) * factor)
+
+
+def _set_text(parent: ElementTree.Element, tag: str, text: str) -> None:
+    child = parent.find(tag)
+    if child is not None:
+        child.text = text
 
 
 def _drop_empty_directions(measure: ElementTree.Element) -> None:

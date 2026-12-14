@@ -42,7 +42,8 @@ et les PDF sont refaits. Elle passe avant les autres jobs. En cas d'échec, le j
 
 Une **correction** (`kind = 'CORRECT'`) remplace la lecture d'Audiveris par le MusicXML corrigé
 du musicien, rangé par l'API à `results/<job>/correction` (en clair ou `.mxl`) :
-`pipeline.process.correct` le contrôle (`validate`) puis le grave avec l'en-tête et les réglages
+`pipeline.process.correct` le contrôle (`validate`, sans les réparations de lecture : le fichier
+du musicien fait foi) puis le grave avec l'en-tête et les réglages
 de la partie, sans reconnaissance ni transposition (la partie est déjà écrite pour son
 instrument). `partie.musicxml`, les PDF, `issues`, `needs_review` et `engravings` sont remplacés,
 et `corrected` passe à vrai. Même priorité et même repli en cas d'échec qu'une regravure.

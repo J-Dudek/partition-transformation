@@ -109,6 +109,12 @@ class PipelineConfig:
     min_lyrics_ratio: float = 0.2
     """Part minimale des notes d'une partie qui portent une parole pour qu'elle soit chantée : en
     dessous, ses paroles sont des textes mal lus (une nuance sous la portée…) et sont retirées."""
+    max_flag_chord_ratio: float = 0.05
+    """Part maximale des notes jouées en accord pour qu'une partie se joue une note à la fois :
+    un accord de deux noires y est alors une croche dont le crochet a été lu comme une note."""
+    flag_head_steps: tuple[int, int] = (4, 7)
+    """Écart, en degrés, entre une note et son crochet lu comme une seconde note, au bout de la
+    hampe : la hampe mesure 3,5 interlignes (7 degrés) et le crochet en occupe le bout."""
 
     # Exemplaires d'une même partie (étape `collate`)
     min_copy_agreement: float = 0.5
@@ -137,6 +143,10 @@ class PipelineConfig:
             "taille relative des titres entre 0 et 1": 0 < self.heading_size_ratio <= 1,
             "ressemblance des titres entre 0 et 1": 0 < self.heading_similarity <= 1,
             "part de notes chantées entre 0 et 1": 0 <= self.min_lyrics_ratio <= 1,
+            "part d'accords entre 0 et 1": 0 <= self.max_flag_chord_ratio <= 1,
+            "écart du crochet positif et ordonné": (
+                0 < self.flag_head_steps[0] <= self.flag_head_steps[1]
+            ),
             "concordance des exemplaires entre 0 et 1": 0 < self.min_copy_agreement <= 1,
             "en-tête de hauteur positive": self.header_height_mm >= 0,
             "précision de mise en page positive": self.layout_precision_mm > 0,

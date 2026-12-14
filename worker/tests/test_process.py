@@ -13,6 +13,7 @@ from pipeline.omr import CommandResult, SheetLayout, StaffBand, SystemLayout
 from pipeline.process import ProcessRequest, correct, engrave, process
 from pipeline.render_pdf import PageHeader, render_pdf
 from tests.builders import (
+    Pattern,
     SheetSpec,
     StaffSpec,
     build_mxl,
@@ -328,6 +329,18 @@ def test_une_correction_signale_ce_qui_reste_douteux(config: PipelineConfig) -> 
     doubtful = build_score_xml(measures=4, overfull_measures=(3,))
     corrected = correct(doubtful.encode("utf-8"), HEADER, config=config)
     assert [issue.measure for issue in corrected.issues] == [3]
+
+
+def test_une_correction_garde_l_accord_ecrit_par_le_musicien(config: PipelineConfig) -> None:
+    # un accord de deux noires que la lecture aurait pris pour une croche mal lue
+    chord: Pattern = (("F5", 2.0), ("A4+F5↓", 1.0), ("F5", 1.0))
+    corrected = correct(
+        build_score_xml(measures=8, measure_patterns={2: chord}).encode("utf-8"),
+        HEADER,
+        config=config,
+    )
+    assert corrected.issues == ()
+    assert "<chord" in corrected.musicxml
 
 
 def test_un_fichier_qui_n_est_pas_un_musicxml_est_explique(config: PipelineConfig) -> None:

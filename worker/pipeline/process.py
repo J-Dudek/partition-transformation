@@ -221,7 +221,7 @@ def correct(
         document = decode_musicxml(data)
     except MusicXmlReadError as error:
         raise ValidationError(NOT_MUSICXML, details=str(error)) from error
-    report = validate([document], config=config)
+    report = validate([document], config=config, repair=False)  # le musicien fait foi
     return Correction(
         engravings=engrave(report.musicxml, header, layouts=layouts, config=config),
         musicxml=report.musicxml,

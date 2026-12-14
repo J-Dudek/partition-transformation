@@ -12,7 +12,7 @@ from xml.etree import ElementTree
 import cairosvg
 import cv2
 import numpy as np
-from music21 import clef, defaults, expressions, key, metadata, meter, note, stream, text
+from music21 import chord, clef, defaults, expressions, key, metadata, meter, note, stream, text
 from music21.layout import PageLayout
 from music21.musicxml.m21ToXml import GeneralObjectExporter
 from music21.style import TextStyle
@@ -21,7 +21,7 @@ from PIL import Image
 
 from pipeline.config import DEFAULT_CONFIG, PipelineConfig
 from pipeline.layout import layout
-from pipeline.musicxml import write_tree
+from pipeline.musicxml import export_score, measures_in, parse_score, write_tree
 from pipeline.omr import SheetLayout
 
 # --- Images de portées synthétiques -------------------------------------------------
@@ -124,6 +124,8 @@ def _draw_notes(
 # --- MusicXML construits avec music21 -----------------------------------------------
 
 Pattern = Sequence[tuple[str, float]]
+"""Notes (« C5 »), silences (« r ») ou accords (« B4+A5 », hampe forcée par « ↓ » ou « ↑ » en
+fin de nom), avec leur durée en noires."""
 
 DEFAULT_PATTERN: Pattern = (("C5", 1.0), ("D5", 0.5), ("E5", 0.5), ("F5", 1.0), ("G5", 1.0))
 
@@ -145,8 +147,10 @@ def build_score_xml(
     words: Mapping[int, str] | None = None,
     rehearsal_marks: Mapping[int, str] | None = None,
     lyrics: Mapping[int, str] | None = None,
+    measure_patterns: Mapping[int, Pattern] | None = None,
 ) -> str:
-    """Partition à une ou plusieurs parties dont chaque mesure est remplie avec `pattern`.
+    """Partition à une ou plusieurs parties dont chaque mesure est remplie avec `pattern`, ou
+    avec le motif que `measure_patterns` lui donne (par numéro, rempli tel quel).
 
     Les mesures listées dans `broken_measures` (numérotées à partir de 1) perdent leur
     dernière note et celles de `overfull_measures` gagnent une noire, pour simuler des
@@ -181,12 +185,17 @@ def build_score_xml(
                 measure.append(key.KeySignature(key_sharps))
                 if time_signature is not None:
                     measure.append(meter.TimeSignature(time_signature))
-            notes = _measure_notes(
-                pattern,
-                bar_length,
-                silent=number in silent.get(part_name, set()),
-                broken=number in broken,
-                overfull=number in overfull,
+            own = (measure_patterns or {}).get(number)
+            notes = (
+                [pattern_item(name, length) for name, length in own]
+                if own is not None
+                else _measure_notes(
+                    pattern,
+                    bar_length,
+                    silent=number in silent.get(part_name, set()),
+                    broken=number in broken,
+                    overfull=number in overfull,
+                )
             )
             if position == 0:
                 _annotate(
@@ -226,6 +235,21 @@ def _annotate(
         measure.insert(0, expressions.RehearsalMark(rehearsal_mark))
     if lyric is not None:  # syllabe entière, écrite comme le fait Audiveris
         notes[0].lyrics = [note.Lyric(lyric, syllabic="single", applyRaw=True)]
+
+
+def with_voices(xml: str, measure_number: int, voices: Sequence[Pattern]) -> str:
+    """Remplace le contenu d'une mesure de la première partie par plusieurs voix (un motif
+    chacune, rempli tel quel)."""
+    score = parse_score(xml)
+    measure = measures_in(score.parts[0])[measure_number - 1]
+    for element in list(measure.notesAndRests):
+        measure.remove(element)
+    for pattern in voices:
+        voice = stream.Voice()
+        for name, length in pattern:
+            voice.append(pattern_item(name, length))
+        measure.insert(0, voice)
+    return export_score(score)
 
 
 def with_octave_shifts(xml: str, shifts: Mapping[int, str]) -> str:
@@ -337,13 +361,29 @@ def _fill_measure(pattern: Pattern, bar_length: float) -> list[note.GeneralNote]
     while filled < bar_length:
         name, length = pattern[index % len(pattern)]
         length = min(length, bar_length - filled)
-        if name == "r":
-            items.append(note.Rest(quarterLength=length))
-        else:
-            items.append(note.Note(name, quarterLength=length))
+        items.append(pattern_item(name, length))
         filled += length
         index += 1
     return items
+
+
+_STEMS = {"↓": "down", "↑": "up"}
+
+
+def pattern_item(name: str, length: float) -> note.GeneralNote:
+    """Élément d'un motif : silence, note ou accord (voir `Pattern`)."""
+    if name == "r":
+        return note.Rest(quarterLength=length)
+    stem = _STEMS.get(name[-1])
+    pitches = (name[:-1] if stem else name).split("+")
+    item = (
+        note.Note(pitches[0], quarterLength=length)
+        if len(pitches) == 1
+        else chord.Chord(pitches, quarterLength=length)
+    )
+    if stem:
+        item.stemDirection = stem
+    return item
 
 
 # --- Encodage et gravure ----------------------------------------------------------------
