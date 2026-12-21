@@ -22,10 +22,12 @@ export class CatalogueService {
     return `/api/parts/${encodeURIComponent(id)}/pdf?orientation=${orientation}`;
   }
 
+  partMusicXmlUrl(id: string): string {
+    return `/api/parts/${encodeURIComponent(id)}/musicxml`;
+  }
+
   partMusicXml(id: string): Promise<string> {
-    return firstValueFrom(
-      this.http.get(`/api/parts/${encodeURIComponent(id)}/musicxml`, { responseType: 'text' }),
-    );
+    return firstValueFrom(this.http.get(this.partMusicXmlUrl(id), { responseType: 'text' }));
   }
 
   deletePart(id: string): Promise<unknown> {

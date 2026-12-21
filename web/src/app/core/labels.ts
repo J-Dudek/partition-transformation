@@ -30,10 +30,19 @@ export function orientationLabel(orientation: Orientation): string {
 /** Caractères refusés dans un nom de fichier, remplacés comme le fait l'API. */
 const FORBIDDEN_IN_FILENAMES = /[\\/:*?"<>|\p{Cc}]/gu;
 
-/** Nom du PDF d'une partie, le même que celui donné par l'API : « Marche - Cor Fa 1 (vertical).pdf ». */
+/** Début du nom des fichiers d'une partie, le même que celui donné par l'API : « Marche - Cor Fa 1 ». */
+function partFileStem(title: string, partLabel: string): string {
+  return `${title} - ${partLabel}`.replace(FORBIDDEN_IN_FILENAMES, '_').trim();
+}
+
+/** Nom du PDF d'une partie : « Marche - Cor Fa 1 (vertical).pdf ». */
 export function pdfFileName(title: string, partLabel: string, orientation: Orientation): string {
-  const name = `${title} - ${partLabel}`.replace(FORBIDDEN_IN_FILENAMES, '_').trim();
-  return `${name} (${orientationLabel(orientation)}).pdf`;
+  return `${partFileStem(title, partLabel)} (${orientationLabel(orientation)}).pdf`;
+}
+
+/** Nom du MusicXML d'une partie : « Marche - Cor Fa 1.musicxml ». */
+export function musicXmlFileName(title: string, partLabel: string): string {
+  return `${partFileStem(title, partLabel)}.musicxml`;
 }
 
 /** Durée en noires, comme le contrôle du worker l'écrit : « 4,5 noires », « 1 noire ». */

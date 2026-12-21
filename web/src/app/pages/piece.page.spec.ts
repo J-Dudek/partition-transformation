@@ -12,6 +12,7 @@ describe('PiecePage', () => {
     piece: vi.fn(),
     partPdfUrl: (id: string, orientation: string) =>
       `/api/parts/${id}/pdf?orientation=${orientation}`,
+    partMusicXmlUrl: (id: string) => `/api/parts/${id}/musicxml`,
     partMusicXml: vi.fn(),
     deletePart: vi.fn(),
     allInstruments: vi.fn(),
@@ -39,7 +40,7 @@ describe('PiecePage', () => {
     return fixture.nativeElement as HTMLElement;
   }
 
-  it('propose chaque partie en A5 vertical et en A5 horizontal', async () => {
+  it('propose chaque partie en A5 vertical, en A5 horizontal et en MusicXML', async () => {
     catalogue.piece.mockResolvedValue(piece());
     const element = await open();
 
@@ -59,6 +60,11 @@ describe('PiecePage', () => {
         text: 'PDF horizontal',
         href: '/api/parts/part-1/pdf?orientation=landscape',
         file: 'Marche - Trompette Sib 2 (horizontal).pdf',
+      },
+      {
+        text: 'MusicXML',
+        href: '/api/parts/part-1/musicxml',
+        file: 'Marche - Trompette Sib 2.musicxml',
       },
     ]);
   });

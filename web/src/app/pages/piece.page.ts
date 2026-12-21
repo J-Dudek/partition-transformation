@@ -3,7 +3,13 @@ import { RouterLink } from '@angular/router';
 import { Orientation, ORIENTATIONS, Part, Piece } from '../core/api.models';
 import { AuthService } from '../core/auth.service';
 import { CatalogueService } from '../core/catalogue.service';
-import { dateLabel, orientationLabel, pagesLabel, pdfFileName } from '../core/labels';
+import {
+  dateLabel,
+  musicXmlFileName,
+  orientationLabel,
+  pagesLabel,
+  pdfFileName,
+} from '../core/labels';
 import { partGroups, voiceLabel } from '../core/part-groups';
 import { errorMessage } from '../core/problem';
 import { ConfirmButton } from '../shared/confirm-button';
@@ -12,7 +18,7 @@ import { SharePdf } from '../shared/share-pdf';
 
 /**
  * Un morceau et ses parties, rangées par instrument (des aigus aux percussions) puis par voix :
- * téléchargement du PDF A5 vertical ou horizontal, aperçu, retrait (administrateur).
+ * téléchargement du PDF A5 vertical ou horizontal et du MusicXML, aperçu, retrait (administrateur).
  */
 @Component({
   selector: 'app-piece-page',
@@ -75,6 +81,12 @@ import { SharePdf } from '../shared/share-pdf';
                           [label]="'Partager le PDF ' + orientationLabel(orientation)"
                         />
                       }
+                      <a
+                        class="j6n-btn j6n-btn--secondary j6n-btn--sm"
+                        [href]="musicXmlUrl(part)"
+                        [attr.download]="musicXmlFileName(piece.title, part.label)"
+                        >MusicXML</a
+                      >
                       <button
                         type="button"
                         class="j6n-btn j6n-btn--secondary j6n-btn--sm"
@@ -133,7 +145,7 @@ import { SharePdf } from '../shared/share-pdf';
     .preview {
       grid-column: 1 / -1;
     }
-    @media (max-width: 40rem) {
+    @media (max-width: 56rem) {
       .part-row {
         grid-template-columns: 1fr;
       }
@@ -154,6 +166,7 @@ export class PiecePage implements OnInit {
   protected readonly date = dateLabel;
   protected readonly orientations = ORIENTATIONS;
   protected readonly orientationLabel = orientationLabel;
+  protected readonly musicXmlFileName = musicXmlFileName;
   protected readonly voiceLabel = voiceLabel;
   /** Nom de chaque instrument du catalogue ; sans lui, celui de la partie. */
   private readonly names = signal<ReadonlyMap<string, string>>(new Map());
@@ -171,6 +184,10 @@ export class PiecePage implements OnInit {
 
   protected pdfUrl(part: Part, orientation: Orientation): string {
     return this.catalogue.partPdfUrl(part.id, orientation);
+  }
+
+  protected musicXmlUrl(part: Part): string {
+    return this.catalogue.partMusicXmlUrl(part.id);
   }
 
   protected fileName(piece: Piece, part: Part, orientation: Orientation): string {
