@@ -175,9 +175,11 @@ système postérieurs à Linux 4.4.
 
 `compose.yml` démarre PostgreSQL 18, l'API, un worker et l'interface ; seule l'interface publie
 un port (`WEB_PORT`, `127.0.0.1:8088` par défaut : on n'y entre que par le proxy inverse du NAS).
-Les fichiers (dépôts, PDF, MusicXML) et la base vivent dans `DATA_DIR` et `DB_DIR`. Budget
-mémoire ≈ 5 Go au plus (base 768 Mo, API 1 Go, worker 3 Go, nginx 128 Mo) ; un seul worker, car
-Audiveris occupe à lui seul les deux cœurs du DS220+.
+Les fichiers (dépôts, PDF, MusicXML) et la base vivent dans `DATA_DIR` et `DB_DIR`. Plafonds
+mémoire ≈ 10 Go (base 768 Mo, API 1 Go, worker 8 Go, nginx 128 Mo) ; le worker a utilisé 1 Go
+sur un A4 de deux feuilles. Un seul worker, car Audiveris occupe à lui seul les deux cœurs du
+DS220+ : l'API et l'interface passent devant lui (`cpu_shares`). Les journaux de chaque service
+sont bornés à 3 × 10 Mo.
 
 ### Reste à faire avant la mise en service
 
@@ -204,8 +206,9 @@ Audiveris occupe à lui seul les deux cœurs du DS220+.
    `linux/amd64` uniquement (Audiveris), ce qui convient au DS220+ ; compter ~1,2 Go pour son
    image.
 5. **Premier essai réel** : se connecter avec `ADMIN_EMAIL`, déposer 2 ou 3 vraies parties de la
-   BAZ (un PDF, une photo), vérifier la durée de traitement sur le Celeron J4025 et la
-   mémoire réelle du worker (3 Go prévus, seulement mesuré à 1–2 Go sur pages synthétiques).
+   BAZ (un PDF, une photo), vérifier la durée de traitement sur le Celeron J4025, la
+   mémoire réelle du worker (8 Go prévus, 1 Go mesuré sur un A4 de deux feuilles) et que
+   `docker compose up` n'avertit pas que `cpu_shares` est ignoré.
 6. **Valider la gravure sur papier** : imprimer quelques A5, les essayer sur une lyre en marchant,
    puis régler portée mini/maxi (6–9 mm), en-tête et marges dans `worker/pipeline/config.py`.
 

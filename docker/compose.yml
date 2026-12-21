@@ -17,9 +17,18 @@ x-nas-user: &nas-user
   # Propriétaire du dossier partagé (UID:GID, `id` en SSH sur le NAS).
   user: "${NAS_UID:-1026}:${NAS_GID:-100}"
 
+x-logging: &logging
+  # Journaux bornés à 3 × 10 Mo par service : sans rotation, ils grossiraient sans fin.
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
 services:
   db:
     image: postgres:18-alpine
+    <<: *logging
     restart: unless-stopped
     environment:
       POSTGRES_DB: partitions
@@ -42,7 +51,7 @@ services:
       context: ..
       dockerfile: docker/api.Dockerfile
     image: ${REGISTRY:-}partition-api:${TAG:-latest}
-    <<: *nas-user
+    <<: [*nas-user, *logging]
     restart: unless-stopped
     depends_on:
       db:
@@ -78,7 +87,7 @@ services:
       target: worker
     image: ${REGISTRY:-}partition-worker:${TAG:-latest}
     platform: linux/amd64
-    <<: *nas-user
+    <<: [*nas-user, *logging]
     restart: unless-stopped
     depends_on:
       db:
@@ -91,9 +100,14 @@ services:
       WORKER_ID: worker-nas
     volumes:
       - ${DATA_DIR:-./volumes/data}:/data
-    mem_limit: 3g
-    # Pas de `cpus` : le noyau du NAS refuse les quotas CPU (NanoCPUs), et le worker seul
-    # occupe de toute façon les deux cœurs.
+    # La JVM d'Audiveris prend au plus 75 % de cette limite ; 1 Go mesuré sur un A4 de deux
+    # feuilles : 8 Go laissent une large marge aux longs fichiers (20 pages) et aux grandes photos.
+    mem_limit: 8g
+    # Pas de `cpus` : le noyau du NAS refuse les quotas CPU (NanoCPUs). Un poids relatif ne
+    # limite rien quand le NAS est libre ; pendant un traitement, où Audiveris occupe les deux
+    # cœurs, l'API et l'interface (poids 1024 par défaut) passent devant. Un noyau qui ne le
+    # gère pas l'ignore, avec un avertissement.
+    cpu_shares: 256
     # SIGTERM laisse finir la partition en cours (Audiveris peut prendre quelques minutes)
     stop_grace_period: 5m
 
@@ -102,7 +116,7 @@ services:
       context: ..
       dockerfile: docker/web.Dockerfile
     image: ${REGISTRY:-}partition-web:${TAG:-latest}
-    <<: *nas-user
+    <<: [*nas-user, *logging]
     restart: unless-stopped
     depends_on:
       api:
