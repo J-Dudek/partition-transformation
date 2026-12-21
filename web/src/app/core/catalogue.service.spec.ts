@@ -56,6 +56,7 @@ describe('CatalogueService', () => {
     await removed;
     expect(service.partPdfUrl('p1', 'portrait')).toBe('/api/parts/p1/pdf?orientation=portrait');
     expect(service.partPdfUrl('p1', 'landscape')).toBe('/api/parts/p1/pdf?orientation=landscape');
+    expect(service.partMusicXmlUrl('p1')).toBe('/api/parts/p1/musicxml');
 
     const xml = service.partMusicXml('p1');
     http.expectOne('/api/parts/p1/musicxml').flush('<x/>');

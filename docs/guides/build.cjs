@@ -296,6 +296,7 @@ function musicianBody() {
         'Une ligne par voix : 1re, 2e… (ou le nom de la partie).',
         "Télécharger le PDF A5 <strong>vertical</strong> ou <strong>horizontal</strong> : prenez le sens qui convient à votre lyre.",
         'Partager le PDF : WhatsApp, courriel… (voir l’encadré).',
+        '<span class="ui">MusicXML</span> : télécharger les notes, pour les ouvrir dans MuseScore.',
         '<span class="ui">Aperçu</span> : voir les notes et les écouter.',
       ],
     })}

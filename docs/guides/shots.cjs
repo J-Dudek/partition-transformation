@@ -106,6 +106,7 @@ const SCENES = {
       ['section.instrument h3'],
       ['section.instrument a.j6n-btn', 'PDF vertical'],
       ['section.instrument app-share-pdf'],
+      ['section.instrument a.j6n-btn', 'MusicXML'],
       ['section.instrument button', 'Aperçu'],
     ]);
     await click(page, 'button', 'Aperçu');

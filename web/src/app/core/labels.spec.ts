@@ -6,6 +6,7 @@ import {
   filePartLabel,
   flaggedMeasures,
   jobTitle,
+  musicXmlFileName,
   orientationLabel,
   pagesLabel,
   pdfFileName,
@@ -117,6 +118,13 @@ describe('pdfFileName', () => {
     expect(pdfFileName('AC/DC : Thunder?', 'Tuba', 'landscape')).toBe(
       'AC_DC _ Thunder_ - Tuba (horizontal).pdf',
     );
+  });
+});
+
+describe('musicXmlFileName', () => {
+  it('nomme le MusicXML comme l’API, avec les mêmes remplacements que le PDF', () => {
+    expect(musicXmlFileName('Marche', 'Cor Fa 1')).toBe('Marche - Cor Fa 1.musicxml');
+    expect(musicXmlFileName('AC/DC : Thunder?', 'Tuba')).toBe('AC_DC _ Thunder_ - Tuba.musicxml');
   });
 });
 
