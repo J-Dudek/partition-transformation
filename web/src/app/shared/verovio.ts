@@ -78,7 +78,7 @@ interface VerovioGlobal {
 }
 
 /** Version navigateur de Verovio, copiée dans les ressources par angular.json. */
-export const VEROVIO_SCRIPT = 'verovio/verovio-toolkit-wasm.js';
+const VEROVIO_SCRIPT = 'verovio/verovio-toolkit-wasm.js';
 
 let engine: Promise<ScoreEngine> | null = null;
 
@@ -145,7 +145,7 @@ export function scoreEngine(toolkit: VerovioToolkit): ScoreEngine {
 }
 
 /** Notes et débuts de mesure de la partition chargée dans la boîte à outils. */
-export function perform(toolkit: VerovioToolkit): Performance {
+function perform(toolkit: VerovioToolkit): Performance {
   const notes: TimedNote[] = [];
   const measures: MeasureStart[] = [];
   for (const entry of toolkit.renderToTimemap({ includeMeasures: true })) {
