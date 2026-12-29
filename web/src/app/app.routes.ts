@@ -15,6 +15,11 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/invitation.page').then((m) => m.InvitationPage),
   },
   {
+    path: 'hors-ligne',
+    title: 'Hors ligne · Partitions',
+    loadComponent: () => import('./pages/offline.page').then((m) => m.OfflinePage),
+  },
+  {
     path: 'essai',
     title: 'Essai sans compte · Partitions',
     data: { trial: true },

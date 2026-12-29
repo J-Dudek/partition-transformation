@@ -314,6 +314,9 @@ function musicianBody() {
       ],
     })}
     <p>La page <span class="ui">Programmes</span> liste les concerts. <span class="ui">Nouveau programme</span> en prépare un : un nom, une date, des morceaux du catalogue, puis les flèches pour les mettre dans l'ordre.</p>
+    <h3>Jouer sans réseau</h3>
+    <p><span class="ui">Garder hors ligne</span>, à côté d'une partie ou sous le PDF d'un programme, en garde une copie sur votre téléphone. Sans réseau, le site s'ouvre directement sur ces partitions ; avec du réseau, elles sont dans le menu <span class="ui">Hors ligne</span>, qui les met à jour. Se déconnecter les efface de l'appareil.</p>
+    ${tip('Sur iPhone et iPad', "<p>Ajoutez d'abord le site à l'écran d'accueil (<em>Partager › Sur l'écran d'accueil</em>), puis gardez vos partitions depuis son icône : Safari efface sinon les copies après quelques jours.</p>")}
     ${phone('m07-telephone-morceau', 'Le même morceau sur un téléphone.', `
       <h3 style="margin-top:0">Sur le téléphone</h3>
       <p>Le site s'utilise aussi bien sur un téléphone. Les boutons PDF ouvrent le fichier dans la visionneuse du téléphone, d'où on peut l'imprimer ou l'enregistrer.</p>

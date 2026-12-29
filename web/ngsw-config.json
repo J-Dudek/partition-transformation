@@ -1,0 +1,26 @@
+{
+  "$schema": "./node_modules/@angular/service-worker/config/schema.json",
+  "index": "/index.html",
+  "navigationRequestStrategy": "freshness",
+  "navigationUrls": ["/**", "!/**/*.*", "!/api/**", "!/actuator/**", "!/sante"],
+  "assetGroups": [
+    {
+      "name": "application",
+      "installMode": "prefetch",
+      "resources": {
+        "files": [
+          "/index.html",
+          "/manifest.webmanifest",
+          "/favicon.ico",
+          "/icons/icon-192.png",
+          "/*.css",
+          "/*.js",
+          "/media/*",
+          "!/sw.js",
+          "!/ngsw-worker.js",
+          "!/safety-worker.js"
+        ]
+      }
+    }
+  ]
+}

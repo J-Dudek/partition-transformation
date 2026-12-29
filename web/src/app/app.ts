@@ -14,6 +14,7 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { filter } from 'rxjs';
 import { ASSOCIATION } from './core/association';
 import { AuthService } from './core/auth.service';
+import { OfflineService } from './core/offline.service';
 import { AppearanceMenu } from './shared/appearance-menu';
 
 /**
@@ -94,6 +95,15 @@ import { AppearanceMenu } from './shared/appearance-menu';
             ariaCurrentWhenActive="page"
             >Dépôts</a
           >
+          @if (offline.items().length) {
+            <a
+              class="j6n-nav__link"
+              routerLink="/hors-ligne"
+              routerLinkActive="is-active"
+              ariaCurrentWhenActive="page"
+              >Hors ligne</a
+            >
+          }
           @if (auth.isAdmin()) {
             <a
               class="j6n-nav__link"
@@ -135,6 +145,7 @@ import { AppearanceMenu } from './shared/appearance-menu';
 export class App {
   protected readonly association = ASSOCIATION;
   protected readonly auth = inject(AuthService);
+  protected readonly offline = inject(OfflineService);
   private readonly router = inject(Router);
   private readonly document = inject(DOCUMENT);
   private readonly injector = inject(Injector);

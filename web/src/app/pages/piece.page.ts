@@ -10,9 +10,11 @@ import {
   pagesLabel,
   pdfFileName,
 } from '../core/labels';
+import { Keepable } from '../core/offline.service';
 import { partGroups, voiceLabel } from '../core/part-groups';
 import { errorMessage } from '../core/problem';
 import { ConfirmButton } from '../shared/confirm-button';
+import { KeepOffline } from '../shared/keep-offline';
 import { ScorePreview } from '../shared/score-preview';
 import { SharePdf } from '../shared/share-pdf';
 
@@ -24,7 +26,7 @@ import { SharePdf } from '../shared/share-pdf';
  */
 @Component({
   selector: 'app-piece-page',
-  imports: [ConfirmButton, RouterLink, ScorePreview, SharePdf],
+  imports: [ConfirmButton, KeepOffline, RouterLink, ScorePreview, SharePdf],
   template: `
     <section class="j6n-container j6n-stack j6n-gap-5">
       <nav class="j6n-breadcrumb" aria-label="Fil d'Ariane">
@@ -139,6 +141,7 @@ import { SharePdf } from '../shared/share-pdf';
                       >
                         {{ previewed() === part.id ? 'Masquer' : 'Aperçu' }}
                       </button>
+                      <app-keep-offline [item]="keepable(piece, part)" />
                       @if (part.jobId) {
                         <a
                           class="j6n-btn j6n-btn--secondary j6n-btn--sm"
@@ -263,6 +266,20 @@ export class PiecePage implements OnInit {
 
   protected fileName(piece: Piece, part: Part, orientation: Orientation): string {
     return pdfFileName(piece.title, part.label, orientation);
+  }
+
+  /** La partie dans les deux sens, à garder sur l'appareil. */
+  protected keepable(piece: Piece, part: Part): Keepable {
+    return {
+      id: part.id,
+      title: piece.title,
+      label: part.label,
+      files: ORIENTATIONS.map((orientation) => ({
+        orientation,
+        url: this.pdfUrl(part, orientation),
+        fileName: this.fileName(piece, part, orientation),
+      })),
+    };
   }
 
   protected formats(part: Part): string {

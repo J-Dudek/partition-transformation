@@ -27,6 +27,7 @@ describe('safeReturnUrl', () => {
 describe('gardes', () => {
   const loggedIn = signal(false);
   const admin = signal(false);
+  const unreachable = signal(false);
 
   function run(
     guard: typeof memberGuard,
@@ -46,16 +47,22 @@ describe('gardes', () => {
   beforeEach(() => {
     loggedIn.set(false);
     admin.set(false);
+    unreachable.set(false);
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
-        { provide: AuthService, useValue: { isLoggedIn: loggedIn, isAdmin: admin } },
+        { provide: AuthService, useValue: { isLoggedIn: loggedIn, isAdmin: admin, unreachable } },
       ],
     });
   });
 
   it('renvoie un visiteur vers la connexion, avec la page demandée en retour', () => {
     expect(serialize(run(memberGuard, '/depots/1'))).toBe('/connexion?retour=%2Fdepots%2F1');
+  });
+
+  it('mène aux partitions gardées quand le serveur ne répond pas', () => {
+    unreachable.set(true);
+    expect(serialize(run(memberGuard, '/catalogue'))).toBe('/hors-ligne');
   });
 
   it('laisse passer un membre', () => {

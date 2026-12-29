@@ -2,11 +2,17 @@ import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { AuthService } from './auth.service';
 
-/** Pages réservées aux membres connectés : sinon, page de connexion avec retour prévu. */
+/**
+ * Pages réservées aux membres connectés : sinon, page de connexion avec retour prévu ou, sans
+ * réponse du serveur, partitions gardées sur l'appareil.
+ */
 export const memberGuard: CanActivateFn = (_route, state) => {
   const auth = inject(AuthService);
   if (auth.isLoggedIn()) {
     return true;
+  }
+  if (auth.unreachable()) {
+    return inject(Router).createUrlTree(['/hors-ligne']);
   }
   return inject(Router).createUrlTree(['/connexion'], { queryParams: { retour: state.url } });
 };

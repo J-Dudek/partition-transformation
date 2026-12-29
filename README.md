@@ -17,6 +17,8 @@ au catalogue.
 
 Un **programme de concert** aligne des morceaux du catalogue dans l'ordre où ils sont joués : chaque
 musicien en tire un seul PDF avec toutes ses parties, un signet par morceau.
+« Garder hors ligne » copie une partie ou un programme sur le téléphone : le site s'ouvre ensuite sans
+réseau sur les partitions gardées.
 
 ```
  photo / PDF ──► ingest ► preprocess ► omr (Audiveris) ► split ► validate ► collate ► metadata ► transpose ► layout (Verovio) ► render_pdf ──► PDF A5 vertical + horizontal

@@ -4,10 +4,12 @@ import { Instrument, Orientation, ORIENTATIONS, Programme } from '../core/api.mo
 import { AuthService } from '../core/auth.service';
 import { CatalogueService } from '../core/catalogue.service';
 import { dayLabel, orientationLabel, pagesLabel, pdfFileName } from '../core/labels';
+import { Keepable } from '../core/offline.service';
 import { errorMessage } from '../core/problem';
 import { ProgrammesService } from '../core/programmes.service';
 import { ConfirmButton } from '../shared/confirm-button';
 import { InstrumentPicker } from '../shared/instrument-picker';
+import { KeepOffline } from '../shared/keep-offline';
 import { SharePdf } from '../shared/share-pdf';
 
 /**
@@ -16,7 +18,7 @@ import { SharePdf } from '../shared/share-pdf';
  */
 @Component({
   selector: 'app-programme-page',
-  imports: [ConfirmButton, InstrumentPicker, RouterLink, SharePdf],
+  imports: [ConfirmButton, InstrumentPicker, KeepOffline, RouterLink, SharePdf],
   template: `
     <section class="j6n-container j6n-stack j6n-gap-5">
       <nav class="j6n-breadcrumb" aria-label="Fil d'Ariane">
@@ -90,6 +92,7 @@ import { SharePdf } from '../shared/share-pdf';
                   </span>
                 }
               </div>
+              <div><app-keep-offline [item]="keepable(programme)" /></div>
               @if (found() < programme.pieces.length) {
                 <p class="j6n-muted" role="status">
                   {{ found() }} morceau{{ found() > 1 ? 'x' : '' }} sur
@@ -225,6 +228,20 @@ export class ProgrammePage {
 
   protected fileName(programme: Programme, orientation: Orientation): string {
     return pdfFileName(programme.name, this.playerLabel(), orientation);
+  }
+
+  /** Le PDF de ce musicien dans les deux sens, à garder sur l'appareil. */
+  protected keepable(programme: Programme): Keepable {
+    return {
+      id: `${programme.id}/${this.instrument()}/${this.pupitre() ?? ''}`,
+      title: programme.name,
+      label: this.playerLabel(),
+      files: ORIENTATIONS.map((orientation) => ({
+        orientation,
+        url: this.pdfUrl(orientation),
+        fileName: this.fileName(programme, orientation),
+      })),
+    };
   }
 
   protected async remove(programme: Programme): Promise<void> {
