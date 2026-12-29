@@ -53,7 +53,7 @@ public class Fixtures {
     public void clean() {
         FileSystemUtils.deleteRecursively(storageRoot.toFile());
         jdbc.sql("""
-                TRUNCATE part, piece, processing_job, invitation, one_time_token, member,
+                TRUNCATE programme_piece, programme, part, piece, processing_job, invitation, one_time_token, member,
                          spring_session_attributes, spring_session CASCADE
                 """).update();
     }

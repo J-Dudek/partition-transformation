@@ -377,7 +377,6 @@ dialog.fullscreen-dialog[open] {
   }
 }
 
-/* Légende de petit groupe (ex. « Octave ») : même allure qu'un libellé de champ. */
 /* Champs côte à côte dès que la largeur le permet. */
 .two-cols {
   display: grid;
@@ -385,6 +384,7 @@ dialog.fullscreen-dialog[open] {
   grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
 }
 
+/* Légende de petit groupe (ex. « Octave ») : même allure qu'un libellé de champ. */
 .form-section > legend.j6n-label {
   margin-bottom: var(--j6n-space-2);
   font-size: var(--j6n-text-sm);

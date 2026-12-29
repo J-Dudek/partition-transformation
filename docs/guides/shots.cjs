@@ -119,6 +119,16 @@ const SCENES = {
     await go(page, '/catalogue/p-saints');
     await save(page, 'm07-telephone-morceau');
   },
+  async 'm21-programme'(browser) {
+    const page = await open(browser, LEA, { ...DESKTOP, height: 900 });
+    await go(page, '/programmes/prog-fete');
+    await save(page, 'm21-programme', {}, [
+      ['app-instrument-picker'],
+      ['.downloads a.j6n-btn', 'PDF vertical'],
+      ['.pieces'],
+      ['a.j6n-btn', 'Modifier'],
+    ]);
+  },
   async 'm08-depot'(browser) {
     const page = await open(browser, LEA, { ...DESKTOP, height: 1400 });
     await go(page, '/depots/nouveau');

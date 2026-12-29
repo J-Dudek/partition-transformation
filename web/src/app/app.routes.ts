@@ -40,6 +40,28 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/piece.page').then((m) => m.PiecePage),
       },
       {
+        path: 'programmes',
+        title: 'Programmes · Partitions',
+        loadComponent: () => import('./pages/programmes.page').then((m) => m.ProgrammesPage),
+      },
+      {
+        path: 'programmes/nouveau',
+        title: 'Nouveau programme · Partitions',
+        loadComponent: () =>
+          import('./pages/programme-editor.page').then((m) => m.ProgrammeEditorPage),
+      },
+      {
+        path: 'programmes/:id',
+        title: 'Programme · Partitions',
+        loadComponent: () => import('./pages/programme.page').then((m) => m.ProgrammePage),
+      },
+      {
+        path: 'programmes/:id/modifier',
+        title: 'Modifier un programme · Partitions',
+        loadComponent: () =>
+          import('./pages/programme-editor.page').then((m) => m.ProgrammeEditorPage),
+      },
+      {
         path: 'depots',
         title: 'Dépôts · Partitions',
         loadComponent: () => import('./pages/jobs.page').then((m) => m.JobsPage),

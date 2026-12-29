@@ -195,6 +195,9 @@ import { SharePdf } from '../shared/share-pdf';
       font-size: var(--j6n-text-base);
       font-weight: 600;
     }
+    .voice .j6n-badge {
+      margin-inline-start: var(--j6n-space-2);
+    }
     .part-row {
       display: grid;
       grid-template-columns: 1fr auto;

@@ -71,6 +71,10 @@ par champ pour les saisies invalides.
 | GET     | `/api/pieces?q=`, `/api/pieces/{id}` |       | morceaux et leurs parties                    |
 | GET     | `/api/pieces/{id}/archive`         |         | PDF du morceau en ZIP (`?instrument=` et `?orientation=` facultatifs) |
 | GET     | `/api/parts/{id}/pdf`, `…/musicxml` |        | fichiers d'une partie publiée                |
+| GET, POST | `/api/programmes`                |         | programmes de concert ; création `{name, date, pieceIds}` (201) |
+| GET     | `/api/programmes/{id}`             |         | morceaux dans l'ordre, avec la partie de chacun pour `?instrument=&pupitre=` |
+| PUT, DELETE | `/api/programmes/{id}`         | auteur, admin | modifie ou supprime le programme       |
+| GET     | `/api/programmes/{id}/pdf`         |         | un seul PDF des parties d'un musicien (`?instrument=&pupitre=&orientation=`) |
 | DELETE  | `/api/parts/{id}`                  | admin   | retire une partie                            |
 | GET     | `/api/members`                     | admin   | membres                                      |
 | PATCH   | `/api/members/{id}`                | admin   | `{role, active}` ; ferme ses sessions        |
@@ -78,6 +82,11 @@ par champ pour les saisies invalides.
 | GET     | `/api/invitations`                 | admin   | invitations en attente                       |
 | DELETE  | `/api/invitations/{id}`            | admin   | retire une invitation                        |
 | GET     | `/actuator/health`                 | public  | santé (base de données)                      |
+
+Dans un programme, chaque musicien reçoit la partie de son instrument et de sa voix ou, à défaut, la
+voix la plus proche (`PartChoice`). Le PDF met ces parties bout à bout (PDFBox), avec un signet par
+morceau ; un morceau sans partie pour l'instrument est sauté. Un morceau retiré du catalogue quitte
+les programmes ; s'il en rejoint un autre après une correction d'en-tête, les programmes le suivent.
 
 Chaque partie est gravée en A5 vertical et en A5 horizontal : `…/pdf?orientation=portrait`
 (par défaut) ou `?orientation=landscape`, servis sous « Titre - Partie (vertical).pdf » ou

@@ -25,6 +25,9 @@ npm run build             # dist/web/browser
 | `/essai/:token`    | public  | suivi de l'essai, PDF et mise en page par le lien secret, effacé après 24 h |
 | `/catalogue`       | membre  | morceaux publiés, recherche                                   |
 | `/catalogue/:id`   | membre  | parties : PDF (deux sens), MusicXML, ZIP, aperçu, modification, retrait (admin) |
+| `/programmes`      | membre  | programmes de concert                                         |
+| `/programmes/nouveau`, `/programmes/:id/modifier` | membre, auteur ou admin | nom, date, morceaux et leur ordre |
+| `/programmes/:id`  | membre  | morceaux dans l'ordre, toutes ses parties en un seul PDF      |
 | `/depots`          | membre  | mes dépôts (tous pour un admin), suivi en direct, suppression |
 | `/depots/nouveau`  | membre  | dépôt d'un PDF ou d'une photo, saisie, transposition          |
 | `/depots/:id`      | membre  | avancement, anomalies, PDF, notes, en-tête, mise en page, publication, suppression |

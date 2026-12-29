@@ -51,6 +51,10 @@ export function quartersLabel(quarters: number): string {
   return `${value} noire${quarters > 1 ? 's' : ''}`;
 }
 
+export function piecesLabel(count: number): string {
+  return count > 1 ? `${count} morceaux` : `${count} morceau`;
+}
+
 export function pagesLabel(count: number): string {
   return `${count} page${count > 1 ? 's' : ''}`;
 }
@@ -91,6 +95,13 @@ export function dateLabel(iso: string | null | undefined): string {
   }
   const date = new Date(iso);
   return Number.isNaN(date.getTime()) ? '' : DATE.format(date);
+}
+
+const DAY = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'full', timeZone: 'UTC' });
+
+/** Jour sans heure (`2027-06-21`) : « lundi 21 juin 2027 ». */
+export function dayLabel(day: string | null): string {
+  return day ? DAY.format(new Date(`${day}T00:00:00Z`)) : '';
 }
 
 /** Durée d'un traitement, arrondie à la seconde. */

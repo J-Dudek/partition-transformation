@@ -303,6 +303,17 @@ function musicianBody() {
     <p><strong>Vos parties d'abord.</strong> Touchez votre nom, en haut de la page, pour indiquer votre instrument et votre voix : ils passent en tête de chaque morceau. En haut du morceau, <span class="ui">Toutes les parties (ZIP)</span> télécharge tous ses PDF d'un coup ; à côté d'un instrument, <span class="ui">Toutes les voix (ZIP)</span> ne prend que les siens.</p>
     <p><span class="ui">Aperçu</span> affiche la partie dans la page. <span class="ui">Écouter</span> la joue au tempo écrit, ou plus lentement avec <span class="ui">Lent</span> : la mesure jouée est surlignée. Touchez une mesure pour l'écouter à partir d'elle, ou indiquez son numéro dans <span class="ui">depuis la mesure</span>.</p>
     ${fig('m06-morceau-apercu', 'Aperçu d’une voix, avec l’écoute.')}
+    <h3>Un concert : toutes vos parties en un seul PDF</h3>
+    ${fig('m21-programme', 'Un programme de concert, pour une clarinette.', {
+      crop: [0, 820],
+      legend: [
+        'Votre instrument et votre voix, repris de votre profil. Sans partie pour votre voix, la plus proche est choisie.',
+        'Télécharger ou partager <strong>un seul PDF</strong> avec toutes vos parties, dans l’ordre du concert ; ses signets mènent à chaque morceau.',
+        'Les morceaux dans l’ordre, avec la partie que vous jouez.',
+        '<span class="ui">Modifier</span> le programme, si vous l’avez créé.',
+      ],
+    })}
+    <p>La page <span class="ui">Programmes</span> liste les concerts. <span class="ui">Nouveau programme</span> en prépare un : un nom, une date, des morceaux du catalogue, puis les flèches pour les mettre dans l'ordre.</p>
     ${phone('m07-telephone-morceau', 'Le même morceau sur un téléphone.', `
       <h3 style="margin-top:0">Sur le téléphone</h3>
       <p>Le site s'utilise aussi bien sur un téléphone. Les boutons PDF ouvrent le fichier dans la visionneuse du téléphone, d'où on peut l'imprimer ou l'enregistrer.</p>
@@ -499,6 +510,8 @@ function adminBody() {
       <tr><td>Consulter le catalogue, télécharger et partager les PDF</td>${yes}${yes}</tr>
       <tr><td>Déposer, relire, corriger et publier ses dépôts</td>${yes}${yes}</tr>
       <tr><td>Ouvrir le dépôt d'un autre membre pour l'aider : corriger, publier, supprimer</td>${no}${yes}</tr>
+      <tr><td>Créer un programme de concert, modifier les siens</td>${yes}${yes}</tr>
+      <tr><td>Modifier ou supprimer le programme d'un autre membre</td>${no}${yes}</tr>
       <tr><td>Retirer une partie du catalogue</td>${no}${yes}</tr>
       <tr><td>Inviter un musicien ou un administrateur, retirer une invitation</td>${no}${yes}</tr>
       <tr><td>Changer le rôle d'un membre, couper son accès ou supprimer son compte</td>${no}${yes}</tr>
@@ -545,7 +558,7 @@ function adminBody() {
     <p>Le bouton <span class="ui">Supprimer</span>, au bout de la ligne d'un membre, demande une confirmation : <span class="ui">Supprimer le compte</span> ou <span class="ui">Annuler</span>. Le compte disparaît aussitôt et la personne reçoit un courriel qui l'en prévient, en vous nommant.</p>
     ${fig('a06-supprimer', 'Suppression du compte d’Inès, en attente de confirmation.', { legend: ['Confirmer la suppression, ou annuler.'] })}
     <ul class="steps">
-      <li>Rien ne quitte le catalogue : ses dépôts, ses parties publiées et ses invitations en attente passent à votre nom.</li>
+      <li>Rien ne quitte le catalogue : ses dépôts, ses parties publiées, ses programmes et ses invitations en attente passent à votre nom.</li>
       <li>Vous ne pouvez pas supprimer votre propre compte.</li>
       <li>Une personne supprimée peut être invitée de nouveau : elle repart d'un compte neuf.</li>
     </ul>

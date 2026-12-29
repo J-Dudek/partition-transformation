@@ -51,22 +51,16 @@ public record JobResult(
         /** Libellé d'une partie dont ni l'instrument ni le nom ne sont connus. */
         private static final String DEFAULT_LABEL = "Partie";
 
-        /**
-         * En-tête corrigé par le musicien ; le libellé suit la même règle que celui du worker
-         * ({@code ScoreMetadata.part_label} dans worker/pipeline/metadata.py).
-         */
+        /** En-tête corrigé par le musicien. */
         Metadata corrected(
                 String title,
                 @Nullable String composer,
                 @Nullable String arranger,
                 @Nullable Instrument instrument,
                 @Nullable Integer pupitre) {
-            String label;
-            if (instrument == null) {
-                label = Objects.requireNonNullElse(partName, DEFAULT_LABEL);
-            } else {
-                label = pupitre == null ? instrument.name() : instrument.name() + " " + pupitre;
-            }
+            String label = instrument == null
+                    ? Objects.requireNonNullElse(partName, DEFAULT_LABEL)
+                    : instrument.label(pupitre);
             return new Metadata(
                     title, composer, arranger, partName, instrument == null ? null : instrument.key(), pupitre, label);
         }

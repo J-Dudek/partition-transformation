@@ -166,6 +166,18 @@ const TRIAL = (() => {
   return { ...state, expiresAt: '2026-12-15T09:13:10Z', fileParts: parts.map(({ number, label }) => ({ number, label })) };
 })();
 
+const PROGRAMME = {
+  id: 'prog-fete', name: 'Fête de la musique', date: '2027-06-21', editable: true, authorName: 'Léa – clarinette',
+  pieces: ['p-saints', 'p-riverside', 'p-radetzky', 'p-swing'].map((id) => {
+    const { partCount, ...piece } = PIECES.find((p) => p.id === id);
+    return { ...piece, part: id === 'p-radetzky' ? null : { ...SAINTS.parts[0], id: `cl1-${id}`, pieceId: id } };
+  }),
+};
+const PROGRAMMES = [
+  { id: 'prog-fete', name: PROGRAMME.name, date: PROGRAMME.date, pieceCount: PROGRAMME.pieces.length },
+  { id: 'prog-carnaval', name: 'Carnaval', date: '2027-02-07', pieceCount: 6 },
+];
+
 /** Répond aux appels de l'interface ; `session.who` : membre connecté, ou null. */
 function install(page, session) {
   return page.on('request', (req) => {
@@ -207,6 +219,9 @@ function install(page, session) {
       return send(PIECES.filter((p) => `${p.title} ${p.composer}`.toLowerCase().includes(q)));
     }
     if (path.startsWith('/api/pieces/')) return send(SAINTS);
+    if (path === '/api/programmes') return send(method === 'POST' ? PROGRAMME : PROGRAMMES);
+    if (/^\/api\/programmes\/[^/]+\/pdf$/.test(path)) return file(`original-${url.searchParams.get('orientation')}.pdf`, 'application/pdf');
+    if (path.startsWith('/api/programmes/')) return send(PROGRAMME);
     if ((match = path.match(/^\/api\/parts\/[^/]+\/(musicxml|pdf)$/))) {
       return match[1] === 'musicxml'
         ? file('partie-original.musicxml', 'application/xml')

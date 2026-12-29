@@ -4,6 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { PieceSummary } from '../core/api.models';
 import { ASSOCIATION } from '../core/association';
 import { CatalogueService } from '../core/catalogue.service';
+import { piecesLabel } from '../core/labels';
 import { errorMessage } from '../core/problem';
 
 /** Catalogue privé : morceaux publiés, recherche par titre ou compositeur. */
@@ -132,8 +133,7 @@ export class CataloguePage implements OnInit {
   }
 
   protected countLabel(): string {
-    const count = this.pieces()?.length ?? 0;
-    return count <= 1 ? `${count} morceau` : `${count} morceaux`;
+    return piecesLabel(this.pieces()?.length ?? 0);
   }
 
   private async load(): Promise<void> {

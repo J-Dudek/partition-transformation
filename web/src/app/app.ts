@@ -82,6 +82,13 @@ import { AppearanceMenu } from './shared/appearance-menu';
           >
           <a
             class="j6n-nav__link"
+            routerLink="/programmes"
+            routerLinkActive="is-active"
+            ariaCurrentWhenActive="page"
+            >Programmes</a
+          >
+          <a
+            class="j6n-nav__link"
             routerLink="/depots"
             routerLinkActive="is-active"
             ariaCurrentWhenActive="page"

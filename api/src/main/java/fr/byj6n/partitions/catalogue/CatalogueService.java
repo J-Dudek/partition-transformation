@@ -13,6 +13,7 @@ import fr.byj6n.partitions.storage.FileKind;
 import fr.byj6n.partitions.storage.FileStorage;
 import fr.byj6n.partitions.storage.Orientation;
 import java.time.Clock;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -26,7 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class CatalogueService {
 
-    static final String PIECE_NOT_FOUND = "Ce morceau n'existe pas.";
+    public static final String PIECE_NOT_FOUND = "Ce morceau n'existe pas.";
     static final String PART_NOT_FOUND = "Cette partie n'existe pas.";
     static final String ALREADY_PUBLISHED = "Cette partie est déjà au catalogue.";
 
@@ -112,6 +113,13 @@ public class CatalogueService {
                 .map(part -> toDto(part, jobs.lastResult(part.getJob()), actor))
                 .toList();
         return new PieceDto(piece.getId(), piece.getTitle(), piece.getComposer(), piece.getArranger(), ordered);
+    }
+
+    /** Refuse une liste de morceaux dont l'un n'est pas au catalogue. */
+    public void requirePieces(Collection<UUID> ids) {
+        if (pieces.countByIdIn(ids) != ids.size()) {
+            throw ApiException.notFound(PIECE_NOT_FOUND);
+        }
     }
 
     public Download download(UUID partId, FileKind kind) {

@@ -1,5 +1,6 @@
 package fr.byj6n.partitions.catalogue;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -11,6 +12,8 @@ interface PieceRepository extends JpaRepository<Piece, UUID> {
     /** Morceaux qui portent ce titre, sans tenir compte de la casse, du plus ancien au plus récent. */
     @Query("select p from Piece p where lower(p.title) = lower(:title) order by p.createdAt, p.id")
     List<Piece> findByTitle(String title);
+
+    long countByIdIn(Collection<UUID> ids);
 
     /** Morceaux créés par {@code member}, attribués à {@code heir}. */
     @Modifying

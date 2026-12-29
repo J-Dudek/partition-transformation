@@ -7,6 +7,7 @@ import {
   Member,
   Part,
   Piece,
+  Programme,
   PublicJob,
 } from '../app/core/api.models';
 
@@ -124,6 +125,21 @@ export function piece(overrides: Partial<Piece> = {}): Piece {
     composer: null,
     arranger: null,
     parts: [part()],
+    ...overrides,
+  };
+}
+
+export function programme(overrides: Partial<Programme> = {}): Programme {
+  return {
+    id: 'programme-1',
+    name: 'Fête de la musique',
+    date: '2027-06-21',
+    editable: true,
+    authorName: 'Léa',
+    pieces: [
+      { id: 'piece-1', title: 'Marche', composer: 'Anonyme', arranger: null, part: part() },
+      { id: 'piece-2', title: 'Valse', composer: null, arranger: null, part: null },
+    ],
     ...overrides,
   };
 }

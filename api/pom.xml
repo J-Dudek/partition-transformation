@@ -20,6 +20,7 @@
         <java.version>25</java.version>
         <spotless.version>3.12.0</spotless.version>
         <palantir-java-format.version>2.103.0</palantir-java-format.version>
+        <pdfbox.version>3.0.8</pdfbox.version>
         <!-- Contrats partagés avec le worker (catalogue d'instruments, règles de gravure, résultat d'un traitement). -->
         <contracts.directory>${project.basedir}/../contracts</contracts.directory>
     </properties>
@@ -81,6 +82,12 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+        <dependency>
+            <!-- programme de concert : les parties d'un musicien en un seul PDF -->
+            <groupId>org.apache.pdfbox</groupId>
+            <artifactId>pdfbox</artifactId>
+            <version>${pdfbox.version}</version>
         </dependency>
         <dependency>
             <groupId>org.postgresql</groupId>

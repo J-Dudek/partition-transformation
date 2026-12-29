@@ -2,6 +2,7 @@ package fr.byj6n.partitions.catalogue;
 
 import fr.byj6n.partitions.job.JobResult;
 import java.time.Clock;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -16,11 +17,13 @@ class PieceRegistry {
 
     private final PieceRepository pieces;
     private final PartRepository parts;
+    private final List<PieceReplacement> replacements;
     private final Clock clock;
 
-    PieceRegistry(PieceRepository pieces, PartRepository parts, Clock clock) {
+    PieceRegistry(PieceRepository pieces, PartRepository parts, List<PieceReplacement> replacements, Clock clock) {
         this.pieces = pieces;
         this.parts = parts;
+        this.replacements = replacements;
         this.clock = clock;
     }
 
@@ -48,8 +51,12 @@ class PieceRegistry {
                     alone ? header.arranger() : either(header.arranger(), current.getArranger()));
             return;
         }
-        part.moveTo(known.orElseGet(() -> create(header, author)));
+        Piece joined = known.orElseGet(() -> create(header, author));
+        part.moveTo(joined);
         parts.flush();
+        if (alone) {
+            replacements.forEach(replacement -> replacement.replace(current.getId(), joined.getId()));
+        }
         removeIfEmpty(current);
     }
 

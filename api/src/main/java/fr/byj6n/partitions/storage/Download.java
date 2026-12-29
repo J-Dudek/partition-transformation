@@ -58,6 +58,18 @@ public record Download(Resource content, MediaType mediaType, String filename) {
         return new Download(new ByteArrayResource(bytes.toByteArray()), ZIP, safe(title) + ".zip");
     }
 
+    /** @param title titre du signet qui mène à ce PDF */
+    public record Chapter(String title, Resource pdf) {}
+
+    /**
+     * Ces PDF mis bout à bout en un seul, nommé comme la partie d'un musicien : « Concert - Cor Fa 1
+     * (vertical).pdf ».
+     */
+    public static Download booklet(List<Chapter> chapters, FileKind kind, String title, String partLabel) {
+        Resource merged = new ByteArrayResource(PdfBooklet.merge(chapters, title));
+        return of(merged, kind, new PartHeader(title, null, null, partLabel));
+    }
+
     private static Download named(Resource content, MediaType mediaType, PartHeader header, String suffix) {
         return new Download(content, mediaType, safe(header.title() + " - " + header.partLabel()) + suffix);
     }

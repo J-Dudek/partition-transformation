@@ -15,6 +15,9 @@ connexion par lien magique, sans mot de passe. Sans compte, on peut aussi **essa
 le résultat se télécharge par un lien secret pendant 24 h, puis il est effacé, sans rien ajouter
 au catalogue.
 
+Un **programme de concert** aligne des morceaux du catalogue dans l'ordre où ils sont joués : chaque
+musicien en tire un seul PDF avec toutes ses parties, un signet par morceau.
+
 ```
  photo / PDF ──► ingest ► preprocess ► omr (Audiveris) ► split ► validate ► collate ► metadata ► transpose ► layout (Verovio) ► render_pdf ──► PDF A5 vertical + horizontal
 ```

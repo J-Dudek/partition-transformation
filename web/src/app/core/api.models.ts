@@ -279,6 +279,35 @@ export interface Piece {
   parts: Part[];
 }
 
+export interface ProgrammeSummary {
+  id: string;
+  name: string;
+  /** Jour du concert (`2027-06-21`), s'il est connu. */
+  date: string | null;
+  pieceCount: number;
+}
+
+/** Morceau d'un programme, avec la partie de l'instrument demandé. */
+export interface ProgrammeEntry extends Omit<PieceSummary, 'partCount'> {
+  /** Absente si le morceau n'a pas de partie pour cet instrument. */
+  part: Part | null;
+}
+
+/** Morceaux joués à un concert, dans l'ordre. */
+export interface Programme extends Omit<ProgrammeSummary, 'pieceCount'> {
+  /** Le membre connecté peut le modifier et le supprimer. */
+  editable: boolean;
+  authorName: string | null;
+  pieces: ProgrammeEntry[];
+}
+
+export interface ProgrammeRequest {
+  name: string;
+  date: string | null;
+  /** Dans l'ordre du concert. */
+  pieceIds: string[];
+}
+
 /** Erreur RFC 9457 renvoyée par l'API. */
 export interface Problem {
   status?: number;
