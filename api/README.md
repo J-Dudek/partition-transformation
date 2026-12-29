@@ -91,6 +91,13 @@ e-mail à la fin du traitement : l'API cherche les traitements terminés toutes 
 (`app.mail.finished-jobs-every`) et annonce chacun une fois, avec les parties tirées du fichier
 ou le message d'échec.
 
+### MusicXML servi
+
+Le document rangé par le worker garde ce qu'Audiveris a lu. À chaque téléchargement, l'API y écrit
+l'en-tête de la partie (titre, compositeur, arrangeur, nom de la partie ; `MusicXmlHeader`) et retire
+les textes lus en haut de la page : MuseScore l'ouvre sous le même titre que le PDF. Les notes ne
+changent pas, et le fichier du volume non plus.
+
 ### Regravure
 
 Avant publication, le musicien règle la mise en page de chaque sens de page :

@@ -175,7 +175,8 @@ class CatalogueTest extends ApiTest {
                 .isEqualTo("Marche - Trompette Sib 2 (horizontal).pdf");
         assertThat(mvc.get().uri(ApiPaths.PARTS + "/" + part + "/musicxml").cookie(paul))
                 .hasStatusOk()
-                .hasBodyTextEqualTo(Fixtures.MUSICXML);
+                .bodyText()
+                .contains("<work-title>Marche</work-title>", "<creator type=\"composer\">Anonyme</creator>");
     }
 
     @Test

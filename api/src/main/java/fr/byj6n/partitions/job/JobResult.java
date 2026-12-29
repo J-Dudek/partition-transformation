@@ -2,6 +2,7 @@ package fr.byj6n.partitions.job;
 
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
+import fr.byj6n.partitions.storage.PartHeader;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -40,7 +41,12 @@ public record JobResult(
             @Nullable String partName,
             @Nullable String instrument,
             @Nullable Integer pupitre,
-            String partLabel) {}
+            String partLabel) {
+
+        public PartHeader header() {
+            return new PartHeader(title, composer, arranger, partLabel);
+        }
+    }
 
     /**
      * Cadre d'une mesure sur l'original, en fractions de la largeur et de la hauteur de sa page.

@@ -112,7 +112,7 @@ public class CatalogueService {
     public Download download(UUID partId, FileKind kind) {
         Part part = findPart(partId);
         String path = part.getJob().outputPath(kind);
-        return Download.of(storage.read(path), kind, part.getPiece().getTitle(), part.getLabel());
+        return Download.of(storage.read(path), kind, part.header());
     }
 
     /** Retire une partie ; le morceau disparaît avec sa dernière partie. Les fichiers restent. */

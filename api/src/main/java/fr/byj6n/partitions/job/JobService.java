@@ -13,6 +13,7 @@ import fr.byj6n.partitions.security.SecretToken;
 import fr.byj6n.partitions.storage.Download;
 import fr.byj6n.partitions.storage.FileKind;
 import fr.byj6n.partitions.storage.FileStorage;
+import fr.byj6n.partitions.storage.PartHeader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -344,8 +345,8 @@ public class JobService {
     }
 
     private Download download(ProcessingJob job, FileKind kind) {
-        JobResult.Metadata metadata = result(job).metadata();
-        return Download.of(storage.read(job.outputPath(kind)), kind, metadata.title(), metadata.partLabel());
+        PartHeader header = result(job).metadata().header();
+        return Download.of(storage.read(job.outputPath(kind)), kind, header);
     }
 
     /** Page de l'original d'où vient la partie, à comparer avec la gravure avant publication. */
@@ -358,9 +359,8 @@ public class JobService {
         if (page < 1 || page > result.originalPages()) {
             throw ApiException.notFound(ORIGINAL_NOT_FOUND);
         }
-        JobResult.Metadata metadata = result.metadata();
         return Download.originalPage(
-                storage.read(job.originalPath(page)), page, metadata.title(), metadata.partLabel());
+                storage.read(job.originalPath(page)), page, result.metadata().header());
     }
 
     /** Vérifie les réglages puis remet la partie en file : le worker est notifié. */

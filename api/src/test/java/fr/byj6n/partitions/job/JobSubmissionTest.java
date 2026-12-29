@@ -257,7 +257,8 @@ class JobSubmissionTest extends ApiTest {
         assertThat(mvc.get().uri(ApiPaths.JOBS + "/" + id + "/musicxml").cookie(lea))
                 .hasStatusOk()
                 .hasContentType("application/vnd.recordare.musicxml+xml")
-                .hasBodyTextEqualTo(Fixtures.MUSICXML);
+                .bodyText()
+                .contains("<score-partwise>", "<work-title>Marche</work-title>");
     }
 
     @Test

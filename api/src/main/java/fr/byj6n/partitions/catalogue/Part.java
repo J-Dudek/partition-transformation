@@ -2,6 +2,7 @@ package fr.byj6n.partitions.catalogue;
 
 import fr.byj6n.partitions.common.AssignedIdEntity;
 import fr.byj6n.partitions.job.ProcessingJob;
+import fr.byj6n.partitions.storage.PartHeader;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
@@ -81,6 +82,11 @@ class Part extends AssignedIdEntity {
 
     String getLabel() {
         return label;
+    }
+
+    /** En-tête au nom du morceau, commun à toutes ses parties. */
+    PartHeader header() {
+        return new PartHeader(piece.getTitle(), piece.getComposer(), piece.getArranger(), label);
     }
 
     Instant getCreatedAt() {
