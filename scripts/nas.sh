@@ -283,11 +283,12 @@ check_versions() {
 
 # L'interface répond, et l'API derrière elle.
 check_http() {
-    local address
+    local address health
     address="$(compose port web 8080)"
     curl -fsS --max-time 10 "http://$address/sante" >/dev/null ||
         fail "l'interface ne répond pas sur http://$address/sante."
-    curl -fsS --max-time 10 "http://$address/actuator/health" | grep -q '"status":"UP"' ||
+    health="$(curl -fsS --max-time 10 "http://$address/actuator/health")" || health=""
+    [[ "$health" == *'"status":"UP"'* ]] ||
         fail "l'API ne répond pas « UP » sur http://$address/actuator/health."
 }
 
