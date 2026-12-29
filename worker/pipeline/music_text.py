@@ -1,4 +1,5 @@
-# cairocffi n'est pas typé : ses types inconnus ne sont tolérés que dans ce module.
+# cairocffi et fontTools sont peu ou pas typés : leurs types inconnus ne sont tolérés que dans ce
+# module.
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false
 # pyright: reportUnknownArgumentType=false, reportMissingTypeStubs=false
 """Signes musicaux écrits en texte dans une page SVG de Verovio.
@@ -20,10 +21,13 @@ from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
+from typing import Any
 from xml.etree import ElementTree
 
 import cairocffi
 import verovio
+from fontTools.pens.svgPathPen import SVGPathPen
+from fontTools.ttLib import TTFont
 
 _SVG_NS = "http://www.w3.org/2000/svg"
 _SVG = f"{{{_SVG_NS}}}"
@@ -31,7 +35,7 @@ _XML_SPACE = "{http://www.w3.org/XML/1998/namespace}space"
 ElementTree.register_namespace("", _SVG_NS)
 ElementTree.register_namespace("xlink", "http://www.w3.org/1999/xlink")
 
-_VEROVIO_DATA = Path(verovio.__file__).parent / "data"
+_VEROVIO_FONTS = Path(verovio.__file__).parent / "data" / "fonts"
 _FONT_NAME = re.compile(r"[A-Za-z][A-Za-z0-9 _-]*")
 _PIXELS = re.compile(r"(-?\d+(?:\.\d+)?)(?:px)?")
 _RULE = re.compile(r"([^{}]+)\{([^{}]*)\}")
@@ -72,20 +76,25 @@ TextAdvance = Callable[[str, TextStyle], float]
 
 @cache
 def verovio_font(family: str) -> MusicFont | None:
-    """Police musicale livrée avec Verovio : avances de `<police>.xml`, tracés de `<police>/`."""
-    metrics = _VEROVIO_DATA / f"{family}.xml"
-    if not _FONT_NAME.fullmatch(family) or not metrics.is_file():
+    """Police musicale livrée avec Verovio, reconnue à ses métadonnées SMuFL."""
+    if not _FONT_NAME.fullmatch(family):
         return None
-    root = ElementTree.parse(metrics).getroot()
-    glyphs: dict[str, Glyph] = {}
-    for entry in root.iter("g"):
-        code = entry.get("c", "")
-        outline = ElementTree.parse(_VEROVIO_DATA / family / f"{code}.xml").getroot().find("path")
-        glyphs[chr(int(code, 16))] = Glyph(
-            advance=float(entry.get("h-a-x", "0")),
-            outline=None if outline is None else outline.get("d"),
-        )
-    return MusicFont(units_per_em=float(root.get("units-per-em", "1000")), glyphs=glyphs)
+    file = _VEROVIO_FONTS / f"{family}.woff2"
+    if not file.is_file() or not (_VEROVIO_FONTS / f"{family}_metadata.json").is_file():
+        return None
+    with TTFont(file) as font:
+        outlines = font.getGlyphSet()
+        glyphs = {
+            chr(code): _glyph(outlines, name) for code, name in (font.getBestCmap() or {}).items()
+        }
+        units_per_em = font["head"].unitsPerEm  # pyright: ignore[reportAttributeAccessIssue]
+    return MusicFont(units_per_em=units_per_em, glyphs=glyphs)
+
+
+def _glyph(outlines: Any, name: str) -> Glyph:
+    pen = SVGPathPen(outlines)
+    outlines[name].draw(pen)
+    return Glyph(advance=outlines[name].width, outline=pen.getCommands() or None)
 
 
 def cairo_text_advance(text: str, style: TextStyle) -> float:
