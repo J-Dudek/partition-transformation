@@ -411,6 +411,7 @@ function musicianBody() {
       crop: [500, 1490],
       legend: [
         '<strong>Le sens de la page</strong> : A5 vertical et A5 horizontal se règlent chacun à part.',
+        '<strong>Tout sur une seule page</strong> : la taille et les espacements sont calculés pour la page la plus lisible possible ; les autres réglages disparaissent.',
         '<strong>Taille de la musique</strong>. En automatique, la plus grande qui tient sans page de plus.',
         '<strong>Espace entre les lignes</strong> de musique.',
         '<strong>Mesures par ligne</strong> : automatique, ou un nombre fixe.',

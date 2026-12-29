@@ -71,12 +71,15 @@ export interface LayoutSettings {
   systemSpacing: number | null;
   /** Mesures par ligne ; sinon coupures automatiques. */
   measuresPerSystem: number | null;
+  /** Tout sur une seule page : taille, espacements et coupures calculés, autres réglages ignorés. */
+  singlePage: boolean;
 }
 
 export const AUTOMATIC_LAYOUT: LayoutSettings = {
   staffHeightMm: null,
   systemSpacing: null,
   measuresPerSystem: null,
+  singlePage: false,
 };
 
 /** Partie gravée dans un sens de page. */
@@ -97,11 +100,22 @@ export interface Bounds {
   default: number | null;
 }
 
+/** Recherche de la gravure la plus lisible sur une seule page. */
+export interface SinglePageRules {
+  staffHeightMm: Bounds;
+  precisionMm: number;
+  /** Part de la taille cédée pour un espacement plus aéré. */
+  sizeTolerance: number;
+  /** Options de Verovio de chaque espacement essayé, du plus aéré au plus serré. */
+  spacings: Record<string, number>[];
+}
+
 /** Règles de mise en page du worker (`contracts/engraving.json`, servi par `/api/engraving`). */
 export interface EngravingRules {
   staffHeightMm: Bounds;
   systemSpacing: Bounds;
   measuresPerSystem: Bounds;
+  singlePage: SinglePageRules;
   /** Hauteur de portée en mm pour une unité de taille de Verovio (option `unit`). */
   staffMmPerUnit: number;
   /** Options de Verovio du worker pour chaque sens de page A5. */

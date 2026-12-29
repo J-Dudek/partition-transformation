@@ -95,7 +95,9 @@ ou le message d'échec.
 
 Avant publication, le musicien règle la mise en page de chaque sens de page :
 `{"portrait": {"staffHeightMm": 7.2, "systemSpacing": null, "measuresPerSystem": 4},
-"landscape": {…}}` ; un réglage `null` ou absent reste automatique. Les bornes viennent de
+"landscape": {"singlePage": true}}` ; un réglage `null` ou absent reste automatique. `singlePage`
+met tout sur une page (taille et espacements calculés, autres réglages ignorés) ; une partie qui
+n'y tient pas garde la gravure automatique, sur plusieurs pages. Les bornes viennent de
 `engraving.json` (400 au-delà). Le job repasse en file (`kind = 'ENGRAVE'`, `reengraving` vrai
 dans sa réponse) et le worker ne refait que la gravure et les PDF, en quelques secondes, avant
 les autres traitements ; `result` décrit la gravure précédente jusque-là. Si la regravure

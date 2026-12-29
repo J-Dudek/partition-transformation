@@ -13,7 +13,7 @@ import tools.jackson.databind.json.JsonMapper;
 /** Contrat avec le worker : {@code contracts/job-result.example.json}, vérifié aussi côté Python. */
 class WorkerJsonTest {
 
-    private static final LayoutSettings AUTOMATIC = new LayoutSettings(null, null, null);
+    private static final LayoutSettings AUTOMATIC = new LayoutSettings(null, null, null, false);
 
     private final WorkerJson worker = new WorkerJson(JsonMapper.builder().build());
 
@@ -79,12 +79,12 @@ class WorkerJsonTest {
 
     @Test
     void les_reglages_d_une_regravure_sont_ecrits_comme_le_worker_les_lit() {
-        String json = worker.write(new EngravingRequest(new LayoutSettings(7.2, null, 4), AUTOMATIC));
+        String json = worker.write(new EngravingRequest(new LayoutSettings(7.2, null, 4, false), AUTOMATIC));
 
         JsonMapper plain = JsonMapper.builder().build();
         assertThat(plain.readTree(json)).isEqualTo(plain.readTree("""
-                {"portrait": {"staff_height_mm": 7.2, "system_spacing": null, "measures_per_system": 4},
-                 "landscape": {"staff_height_mm": null, "system_spacing": null, "measures_per_system": null}}
+                {"portrait": {"staff_height_mm": 7.2, "system_spacing": null, "measures_per_system": 4, "single_page": false},
+                 "landscape": {"staff_height_mm": null, "system_spacing": null, "measures_per_system": null, "single_page": false}}
                 """));
     }
 }

@@ -49,6 +49,17 @@ def engraving_rules(config: PipelineConfig = DEFAULT_CONFIG) -> JsonObject:
             "default": config.default_system_spacing,
         },
         "measures_per_system": {"min": 1, "max": config.max_measures_per_system},
+        "single_page": {
+            "staff_height_mm": {
+                "min": config.single_page_min_staff_height_mm,
+                "max": config.max_staff_height_mm,
+            },
+            "precision_mm": config.layout_precision_mm,
+            "size_tolerance": config.single_page_size_tolerance,
+            "spacings": [
+                dict(spacing.verovio_options()) for spacing in config.single_page_spacings
+            ],
+        },
         "staff_mm_per_unit": STAFF_MM_PER_UNIT,
         "verovio": {
             orientation.value: dict(

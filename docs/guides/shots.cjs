@@ -213,6 +213,7 @@ const SCENES = {
     await pause(1500);
     await save(page, 'm17-mise-en-page', {}, [
       ['app-layout-editor .j6n-segmented'],
+      ['app-layout-editor .single-page'],
       ['label[for="layout-staff"]'],
       ['label[for="layout-spacing"]'],
       ['label[for="layout-measures"]'],

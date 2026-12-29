@@ -3,11 +3,12 @@
 La taille de la musique est réglée par l'option `unit` de Verovio (demi-interligne, en
 dixièmes de millimètre quand la page est exprimée en dixièmes de millimètre). Sauf taille
 choisie par le musicien, on cherche la plus grande qui n'ajoute pas de page par rapport à la
-taille minimale lisible.
+taille minimale lisible. « Tout sur une seule page » cherche en plus l'espacement des notes et
+des lignes qui donne la musique la plus grande sur une page.
 
 L'interface prévisualise la gravure avec le même Verovio (WASM) : elle reçoit les options de
-`verovio_options` par `contracts/engraving.json` et reproduit `engraving_source`
-(web/src/app/core/engraving.ts). Toute évolution de l'un se reporte sur l'autre.
+`verovio_options` par `contracts/engraving.json` et reproduit `engraving_source` et
+`_fit_single_page` (web/src/app/core/engraving.ts). Toute évolution de l'un se reporte sur l'autre.
 """
 
 import re
@@ -18,7 +19,7 @@ from xml.etree import ElementTree
 
 import verovio
 
-from pipeline.config import DEFAULT_CONFIG, PipelineConfig
+from pipeline.config import DEFAULT_CONFIG, DEFAULT_SPACING, PipelineConfig
 from pipeline.errors import LayoutError
 
 STAFF_MM_PER_UNIT = 0.8
@@ -43,6 +44,9 @@ class LayoutSettings:
     """Espace minimal entre deux lignes, en demi-interlignes."""
     measures_per_system: int | None = None
     """Nombre de mesures par ligne, sinon autant que la ligne en contient."""
+    single_page: bool = False
+    """Tout sur une seule page : taille, espacements et coupures sont calculés ensemble, les
+    autres réglages sont ignorés."""
 
 
 @dataclass(frozen=True)
@@ -90,6 +94,7 @@ def verovio_options(
         "header": "none",
         "footer": "none",
         "breaks": "auto" if settings.measures_per_system is None else "line",
+        **DEFAULT_SPACING.verovio_options(),
         "spacingSystem": config.default_system_spacing if spacing is None else spacing,
         "adjustPageHeight": False,
         "justifyVertically": True,
@@ -152,19 +157,54 @@ def layout(
 ) -> LayoutResult:
     _check(settings, config)
     engraver = engraver or VerovioEngraver()
-    engraver.load(
-        engraving_source(musicxml, measures_per_system=settings.measures_per_system),
-        verovio_options(PageGeometry.from_config(config), config=config, settings=settings),
-    )
-    unit = (
-        _largest_unit_without_extra_page(engraver, config)
-        if settings.staff_height_mm is None
-        else settings.staff_height_mm / STAFF_MM_PER_UNIT
-    )
+    unit = _fit_single_page(musicxml, engraver, config) if settings.single_page else None
+    if unit is None:
+        if settings.single_page:  # trop longue pour une page : gravure automatique
+            settings = LayoutSettings()
+        unit = _fit_settings(musicxml, engraver, config, settings)
     pages = engraver.render(unit)
     if not pages:
         raise LayoutError("La gravure n'a produit aucune page.")
     return LayoutResult(pages=pages, unit=unit, staff_height_mm=unit * STAFF_MM_PER_UNIT)
+
+
+def _fit_settings(
+    musicxml: str, engraver: Engraver, config: PipelineConfig, settings: LayoutSettings
+) -> float:
+    """Charge la partie avec ces réglages et donne sa taille : imposée, sinon la plus grande."""
+    engraver.load(
+        engraving_source(musicxml, measures_per_system=settings.measures_per_system),
+        verovio_options(PageGeometry.from_config(config), config=config, settings=settings),
+    )
+    if settings.staff_height_mm is not None:
+        return settings.staff_height_mm / STAFF_MM_PER_UNIT
+    low = _clamp(config.min_staff_height_mm / STAFF_MM_PER_UNIT)
+    return _largest_unit(engraver, config, low=low, pages=engraver.page_count(low))
+
+
+def _fit_single_page(musicxml: str, engraver: Engraver, config: PipelineConfig) -> float | None:
+    """Charge la partie avec l'espacement qui la rend la plus lisible sur une seule page et donne
+    sa taille ; rien si elle n'y tient pas.
+
+    L'espacement le plus serré donne la plus grande taille possible. On retient ensuite le plus
+    aéré qui la garde, à `single_page_size_tolerance` près : les notes ne sont serrées que si la
+    musique y gagne vraiment en taille."""
+    source = engraving_source(musicxml, measures_per_system=None)
+    options = verovio_options(PageGeometry.from_config(config), config=config)
+    *looser, tightest = (spacing.verovio_options() for spacing in config.single_page_spacings)
+
+    engraver.load(source, {**options, **tightest})
+    low = _clamp(config.single_page_min_staff_height_mm / STAFF_MM_PER_UNIT)
+    if engraver.page_count(low) > 1:
+        return None
+    best = _largest_unit(engraver, config, low=low, pages=1)
+    wanted = max(low, best * (1 - config.single_page_size_tolerance))
+    for spacing in looser:
+        engraver.load(source, {**options, **spacing})
+        if engraver.page_count(wanted) <= 1:
+            return _largest_unit(engraver, config, low=wanted, pages=1)
+    engraver.load(source, {**options, **tightest})
+    return best
 
 
 def _check(settings: LayoutSettings, config: PipelineConfig) -> None:
@@ -187,23 +227,20 @@ def _check(settings: LayoutSettings, config: PipelineConfig) -> None:
         )
 
 
-def _largest_unit_without_extra_page(engraver: Engraver, config: PipelineConfig) -> float:
-    low = _clamp(config.min_staff_height_mm / STAFF_MM_PER_UNIT)
+def _largest_unit(engraver: Engraver, config: PipelineConfig, *, low: float, pages: int) -> float:
+    """Plus grande taille qui tient sur `pages` pages, sachant que `low` y tient."""
     high = _clamp(config.max_staff_height_mm / STAFF_MM_PER_UNIT)
     precision = config.layout_precision_mm / STAFF_MM_PER_UNIT
 
-    target = engraver.page_count(low)
-    if engraver.page_count(high) <= target:
-        best = high
-    else:
-        while high - low > precision:
-            middle = (low + high) / 2
-            if engraver.page_count(middle) <= target:
-                low = middle
-            else:
-                high = middle
-        best = low
-    return best
+    if engraver.page_count(high) <= pages:
+        return high
+    while high - low > precision:
+        middle = (low + high) / 2
+        if engraver.page_count(middle) <= pages:
+            low = middle
+        else:
+            high = middle
+    return low
 
 
 def _clamp(unit: float) -> float:
@@ -211,7 +248,8 @@ def _clamp(unit: float) -> float:
 
 
 class VerovioEngraver:
-    """Graveur Verovio : la partition est chargée une fois, puis remise en page à la demande."""
+    """Graveur Verovio : la partition est chargée une fois, puis remise en page à la demande.
+    Chaque chargement part d'une boîte à outils neuve : ni options ni identifiants ne restent."""
 
     def __init__(self) -> None:
         verovio.enableLog(verovio.LOG_OFF)
@@ -219,6 +257,7 @@ class VerovioEngraver:
         self._unit: float | None = None
 
     def load(self, musicxml: str, options: VerovioOptions) -> None:
+        self._toolkit = verovio.toolkit()
         self._toolkit.setOptions(dict(options))  # pyright: ignore[reportUnknownMemberType]
         if not self._toolkit.loadData(musicxml):
             raise LayoutError("La partition à graver est illisible.")

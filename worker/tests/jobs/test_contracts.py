@@ -46,6 +46,12 @@ def test_les_regles_de_gravure_bornent_les_reglages_et_decrivent_verovio() -> No
     assert rules["staff_height_mm"] == {"min": 5.0, "max": 9.6}
     assert rules["system_spacing"] == {"min": 0, "max": 24, "default": 4}
     assert rules["measures_per_system"] == {"min": 1, "max": 12}
+    single_page = rules["single_page"]
+    assert isinstance(single_page, dict)
+    assert single_page["staff_height_mm"] == {"min": 3.6, "max": 9.0}
+    assert single_page["spacings"] == [
+        spacing.verovio_options() for spacing in DEFAULT_CONFIG.single_page_spacings
+    ]
     assert rules["staff_mm_per_unit"] == STAFF_MM_PER_UNIT
     landscape = PageGeometry.from_config(DEFAULT_CONFIG.oriented(Orientation.LANDSCAPE))
     verovio = rules["verovio"]

@@ -134,7 +134,12 @@ describe('JobsService', () => {
 
   it('demande une regravure avec les réglages des deux sens', async () => {
     const settings = {
-      portrait: { staffHeightMm: 7.2, systemSpacing: null, measuresPerSystem: 4 },
+      portrait: {
+        staffHeightMm: 7.2,
+        systemSpacing: null,
+        measuresPerSystem: 4,
+        singlePage: false,
+      },
       landscape: AUTOMATIC_LAYOUT,
     };
     const pending = service.engrave('job-1', settings);

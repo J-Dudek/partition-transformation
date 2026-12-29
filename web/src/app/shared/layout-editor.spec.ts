@@ -16,7 +16,12 @@ describe('LayoutEditor', () => {
     typeof vi.fn<(xml: string, options: Record<string, unknown>) => string[]>
   >;
 
+  /** Plus grande taille (`unit`) qui tient sur une page. */
+  let largestUnit: number;
+  const pageCounter = () => (unit: number) => (unit < largestUnit ? 1 : 2);
+
   beforeEach(() => {
+    largestUnit = 8;
     URL.createObjectURL = vi.fn(() => 'blob:page');
     URL.revokeObjectURL = vi.fn();
     engrave = vi.fn(() => ['<svg/>', '<svg/>']);
@@ -30,7 +35,10 @@ describe('LayoutEditor', () => {
           provide: EngravingRulesService,
           useValue: { get: () => Promise.resolve(engravingRules()) },
         },
-        { provide: SCORE_ENGINE, useValue: () => Promise.resolve({ render: vi.fn(), engrave }) },
+        {
+          provide: SCORE_ENGINE,
+          useValue: () => Promise.resolve({ render: vi.fn(), engrave, pageCounter }),
+        },
         { provide: PREVIEW_DELAY, useValue: 0 },
       ],
     });
@@ -86,7 +94,11 @@ describe('LayoutEditor', () => {
   it('prévisualise la gravure actuelle sur la page A5 du worker', async () => {
     const { element } = await open();
 
-    expect(lastOptions()).toMatchObject({ pageWidth: 1480, breaks: 'auto', spacingSystem: 4 });
+    expect(lastOptions()).toMatchObject({
+      pageWidth: 1480,
+      breaks: 'auto',
+      spacingSystem: 4,
+    });
     expect(lastOptions()['unit']).toBeCloseTo(7.4 / 0.8);
     expect(element.textContent).toContain('2 pages en A5 vertical');
     expect(element.textContent).toContain('(actuellement 1 page)');
@@ -110,7 +122,7 @@ describe('LayoutEditor', () => {
     button(element, 'Regraver').click();
     expect(requests).toEqual([
       {
-        portrait: { staffHeightMm: 6.5, systemSpacing: 8, measuresPerSystem: 4 },
+        portrait: { staffHeightMm: 6.5, systemSpacing: 8, measuresPerSystem: 4, singlePage: false },
         landscape: AUTOMATIC_LAYOUT,
       },
     ]);
@@ -122,10 +134,11 @@ describe('LayoutEditor', () => {
       staffHeightMm: 6,
       systemSpacing: 2,
       measuresPerSystem: 3,
+      singlePage: false,
     };
     const { fixture, element, requests } = await open(current);
 
-    const automatic = element.querySelector<HTMLInputElement>('input[role="switch"]')!;
+    const automatic = element.querySelector<HTMLInputElement>('#layout-automatic-size')!;
     expect(automatic.checked).toBe(false);
     expect(element.querySelector<HTMLSelectElement>('#layout-measures')!.value).toBe('3');
     expect(lastOptions()['unit']).toBeCloseTo(6 / 0.8);
@@ -138,6 +151,7 @@ describe('LayoutEditor', () => {
       staffHeightMm: null,
       systemSpacing: 2,
       measuresPerSystem: 3,
+      singlePage: false,
     });
   });
 
@@ -152,8 +166,49 @@ describe('LayoutEditor', () => {
 
     expect(requests[0]).toEqual({
       portrait: AUTOMATIC_LAYOUT,
-      landscape: { staffHeightMm: null, systemSpacing: null, measuresPerSystem: 6 },
+      landscape: {
+        staffHeightMm: null,
+        systemSpacing: null,
+        measuresPerSystem: 6,
+        singlePage: false,
+      },
     });
+  });
+
+  it('met tout sur une seule page, sans autre réglage à faire', async () => {
+    const { fixture, element, requests } = await open();
+    engrave.mockReturnValue(['<svg/>']);
+
+    element.querySelector<HTMLInputElement>('#layout-single-page')!.click();
+    await until(fixture, () => expect(element.textContent).toContain('1 page en A5 vertical'));
+
+    expect(element.textContent).toContain('portée de 6,4 mm');
+    expect(lastOptions()['unit']).toBeLessThan(8);
+    expect(element.querySelector('#layout-staff')).toBeNull();
+    expect(element.querySelector('.j6n-alert')).toBeNull();
+    button(element, 'Regraver').click();
+    expect(requests).toEqual([
+      { portrait: { ...AUTOMATIC_LAYOUT, singlePage: true }, landscape: AUTOMATIC_LAYOUT },
+    ]);
+  });
+
+  it('prévient quand une seule page donne une musique très petite', async () => {
+    largestUnit = 5;
+    const { fixture, element } = await open();
+
+    element.querySelector<HTMLInputElement>('#layout-single-page')!.click();
+
+    await until(fixture, () => expect(element.textContent).toContain('très petite'));
+  });
+
+  it('prévient quand la partie ne tient pas sur une seule page', async () => {
+    largestUnit = 0;
+    const { fixture, element } = await open();
+
+    element.querySelector<HTMLInputElement>('#layout-single-page')!.click();
+
+    await until(fixture, () => expect(element.textContent).toContain('trop longue'));
+    expect(lastOptions()['spacingSystem']).toBe(4);
   });
 
   it('annule sans rien demander', async () => {

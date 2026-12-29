@@ -26,7 +26,7 @@ class JobEngravingTest extends ApiTest {
     private static final String VISITOR = "203.0.113.7";
     private static final String SETTINGS = """
             {"portrait": {"staffHeightMm": 7.2, "systemSpacing": null, "measuresPerSystem": 4},
-             "landscape": {}}
+             "landscape": {"singlePage": true}}
             """;
 
     @Autowired
@@ -62,8 +62,8 @@ class JobEngravingTest extends ApiTest {
         assertThat(row).containsEntry("kind", "ENGRAVE").containsEntry("attempts", 0);
         assertThat(row.get("finished_at")).isEqualTo(finished);
         assertThat(json.readTree((String) row.get("layout"))).isEqualTo(json.readTree("""
-                {"portrait": {"staff_height_mm": 7.2, "system_spacing": null, "measures_per_system": 4},
-                 "landscape": {"staff_height_mm": null, "system_spacing": null, "measures_per_system": null}}
+                {"portrait": {"staff_height_mm": 7.2, "system_spacing": null, "measures_per_system": 4, "single_page": false},
+                 "landscape": {"staff_height_mm": null, "system_spacing": null, "measures_per_system": null, "single_page": true}}
                 """));
     }
 

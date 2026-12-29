@@ -169,6 +169,16 @@ export function engravingRules(): EngravingRules {
     staffHeightMm: { min: 5, max: 9.6, default: null },
     systemSpacing: { min: 0, max: 24, default: 4 },
     measuresPerSystem: { min: 1, max: 12, default: null },
+    singlePage: {
+      staffHeightMm: { min: 3.6, max: 9, default: null },
+      precisionMm: 0.05,
+      sizeTolerance: 0.03,
+      spacings: [
+        { spacingSystem: 4, spacingLinear: 0.25, spacingNonLinear: 0.6 },
+        { spacingSystem: 2, spacingLinear: 0.2, spacingNonLinear: 0.55 },
+        { spacingSystem: 0, spacingLinear: 0.1, spacingNonLinear: 0.5 },
+      ],
+    },
     staffMmPerUnit: 0.8,
     verovio: {
       portrait: { pageWidth: 1480, pageHeight: 2100, ...page },

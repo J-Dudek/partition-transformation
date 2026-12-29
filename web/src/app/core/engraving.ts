@@ -2,7 +2,7 @@ import { EngravingRules, Orientation } from './api.models';
 
 /*
  * Aperçu fidèle de la gravure du worker : même préparation de la partie (`engraving_source` dans
- * worker/pipeline/layout.py) et mêmes options de Verovio (contracts/engraving.json, servi par
+ * worker/pipeline/layout.py), même recherche d'une seule page (`_fit_single_page`) et mêmes options de Verovio (contracts/engraving.json, servi par
  * l'API). Toute modification de l'un est à reporter dans l'autre.
  */
 
@@ -11,6 +11,7 @@ export interface ResolvedLayout {
   staffHeightMm: number;
   systemSpacing: number | null;
   measuresPerSystem: number | null;
+  singlePage: boolean;
 }
 
 /**
@@ -64,6 +65,76 @@ export function verovioOptions(
     spacingSystem: layout.systemSpacing ?? rules.systemSpacing.default,
     unit: layout.staffHeightMm / rules.staffMmPerUnit,
   };
+}
+
+/**
+ * Options de la gravure la plus lisible sur une seule page, ou `null` si la partie n'y tient pas :
+ * la plus grande taille possible avec l'espacement le plus serré, puis l'espacement le plus aéré
+ * qui la garde à `sizeTolerance` près (`_fit_single_page` du worker).
+ *
+ * @param source partie préparée par `engravingSource`
+ * @param open charge la partie avec ces options et donne son nombre de pages selon la taille
+ */
+export function fitSinglePage(
+  rules: EngravingRules,
+  orientation: Orientation,
+  source: string,
+  open: (source: string, options: Record<string, unknown>) => (unit: number) => number,
+): SinglePageFit | null {
+  const { staffHeightMm, precisionMm, sizeTolerance, spacings } = rules.singlePage;
+  const low = staffHeightMm.min / rules.staffMmPerUnit;
+  const high = staffHeightMm.max / rules.staffMmPerUnit;
+  const precision = precisionMm / rules.staffMmPerUnit;
+  const attempt = (spacing: Record<string, number>) => {
+    const options = { ...rules.verovio[orientation], ...spacing };
+    const pages = open(source, options);
+    return { options, fits: (unit: number) => pages(unit) <= 1 };
+  };
+  const fitted = (options: Record<string, unknown>, unit: number): SinglePageFit => ({
+    options: { ...options, unit },
+    staffHeightMm: unit * rules.staffMmPerUnit,
+  });
+
+  const tightest = attempt(spacings[spacings.length - 1]);
+  if (!tightest.fits(low)) {
+    return null;
+  }
+  const best = largestUnit(tightest.fits, low, high, precision);
+  const wanted = Math.max(low, best * (1 - sizeTolerance));
+  for (const spacing of spacings.slice(0, -1)) {
+    const looser = attempt(spacing);
+    if (looser.fits(wanted)) {
+      return fitted(looser.options, largestUnit(looser.fits, wanted, high, precision));
+    }
+  }
+  return fitted(tightest.options, best);
+}
+
+export interface SinglePageFit {
+  /** Options de Verovio, taille comprise. */
+  options: Record<string, unknown>;
+  staffHeightMm: number;
+}
+
+/** Plus grande taille qui convient, sachant que `low` convient. */
+function largestUnit(
+  fits: (unit: number) => boolean,
+  low: number,
+  high: number,
+  precision: number,
+): number {
+  if (fits(high)) {
+    return high;
+  }
+  while (high - low > precision) {
+    const middle = (low + high) / 2;
+    if (fits(middle)) {
+      low = middle;
+    } else {
+      high = middle;
+    }
+  }
+  return low;
 }
 
 /** Enfants directs portant ce nom, comme `iterfind` d'ElementTree. */

@@ -14,6 +14,12 @@ const engraving = {
   staffHeightMm: { default: null, ...rules.staff_height_mm },
   systemSpacing: rules.system_spacing,
   measuresPerSystem: { default: null, ...rules.measures_per_system },
+  singlePage: {
+    staffHeightMm: { default: null, ...rules.single_page.staff_height_mm },
+    precisionMm: rules.single_page.precision_mm,
+    sizeTolerance: rules.single_page.size_tolerance,
+    spacings: rules.single_page.spacings,
+  },
   staffMmPerUnit: rules.staff_mm_per_unit,
   verovio: rules.verovio,
 };
@@ -37,7 +43,7 @@ const INVITATIONS = [
   { id: 'i-paul', email: 'paul@exemple.test', role: 'MUSICIAN', createdAt: '2026-12-12T18:00:00Z', expiresAt: '2026-12-19T18:00:00Z' },
 ];
 
-const AUTO = { staffHeightMm: null, systemSpacing: null, measuresPerSystem: null };
+const AUTO = { staffHeightMm: null, systemSpacing: null, measuresPerSystem: null, singlePage: false };
 const lu = json(`${D}/lu.json`);
 const juste = json(`${D}/original.json`);
 const measures = json(`${D}/measures.json`);
