@@ -111,6 +111,9 @@ class PipelineConfig:
     raster_dpi: int = 300
     max_pages: int = 20
     max_image_pixels: int = 80_000_000
+    max_musicxml_bytes: int = 50_000_000
+    """Taille d'un MusicXML compressé (.mxl) une fois décompressé : une partie en fait moins d'un
+    million, une archive piégée épuiserait la mémoire du worker."""
 
     # Parties imprimées l'une sous l'autre sur une même page (deux A5 sur un A4) : la page est
     # coupée entre deux portées bien plus éloignées que les autres (en-tête de la partie suivante)
@@ -166,6 +169,7 @@ class PipelineConfig:
             ),
             "résolution d'au moins 150 dpi": self.raster_dpi >= 150,
             "au moins une page acceptée": self.max_pages >= 1,
+            "taille de MusicXML positive": self.max_musicxml_bytes > 0,
             "interlignes Audiveris ordonnés": (
                 0
                 < self.omr_min_interline_px

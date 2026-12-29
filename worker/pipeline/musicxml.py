@@ -7,6 +7,7 @@
 import copy
 import io
 import zipfile
+import zlib
 from typing import Any
 from xml.etree import ElementTree
 from xml.etree.ElementTree import ParseError
@@ -14,6 +15,8 @@ from xml.etree.ElementTree import ParseError
 from music21 import base, converter, defaults, expressions, interval, note, spanner, stream
 from music21.musicxml.m21ToXml import GeneralObjectExporter
 from music21.musicxml.xmlObjects import MusicXMLImportException
+
+from pipeline.config import DEFAULT_CONFIG
 
 type AnyStream = stream.Stream[Any]
 
@@ -33,29 +36,40 @@ def parse_score(document: str) -> stream.Score:
 
 
 _ZIP = b"PK\x03\x04"
+_CONTAINER = "META-INF/container.xml"
+# RuntimeError : archive chiffrée, ou compression inconnue de zipfile (NotImplementedError)
+_UNREADABLE_ZIP = (zipfile.BadZipFile, zlib.error, KeyError, RuntimeError)
 
 
-def decode_musicxml(data: bytes) -> str:
+def decode_musicxml(data: bytes, *, max_bytes: int = DEFAULT_CONFIG.max_musicxml_bytes) -> str:
     """Document d'un fichier MusicXML, en clair (.musicxml, .xml) ou compressé (.mxl) : celui que
     désigne `META-INF/container.xml`, sinon le premier document XML de l'archive. Seule la forme
-    `score-partwise`, celle qu'écrivent Audiveris et MuseScore, est acceptée."""
+    `score-partwise`, celle qu'écrivent Audiveris et MuseScore, est acceptée. Une archive dont le
+    contenu dépasse `max_bytes` est refusée avant d'être décompressée."""
     try:
         if data.startswith(_ZIP):
             with zipfile.ZipFile(io.BytesIO(data)) as archive:
-                data = archive.read(_root_file(archive))
+                data = _read_member(archive, _root_file(archive, max_bytes), max_bytes)
         document = data.decode("utf-8")
         root = ElementTree.fromstring(document)
-    except (zipfile.BadZipFile, KeyError, UnicodeDecodeError, ParseError) as error:
+    except (*_UNREADABLE_ZIP, UnicodeDecodeError, ParseError) as error:
         raise MusicXmlReadError(str(error)) from error
     if root.tag != "score-partwise":
         raise MusicXmlReadError(f"document {root.tag} au lieu de score-partwise")
     return document
 
 
-def _root_file(archive: zipfile.ZipFile) -> str:
+def _read_member(archive: zipfile.ZipFile, name: str, max_bytes: int) -> bytes:
+    size = archive.getinfo(name).file_size  # zipfile ne décompresse jamais au-delà
+    if size > max_bytes:
+        raise MusicXmlReadError(f"{name} : {size} octets, pour {max_bytes} au plus")
+    return archive.read(name)
+
+
+def _root_file(archive: zipfile.ZipFile, max_bytes: int) -> str:
     names = archive.namelist()
-    if "META-INF/container.xml" in names:
-        container = ElementTree.fromstring(archive.read("META-INF/container.xml"))
+    if _CONTAINER in names:
+        container = ElementTree.fromstring(_read_member(archive, _CONTAINER, max_bytes))
         rootfile = container.find(".//rootfile")
         if rootfile is not None and rootfile.get("full-path"):
             return str(rootfile.get("full-path"))

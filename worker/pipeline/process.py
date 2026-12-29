@@ -218,7 +218,7 @@ def correct(
     reconnaissance : contrôle, puis gravure avec le même en-tête et les mêmes réglages. La partie
     est déjà écrite pour son instrument (transposée s'il le fallait)."""
     try:
-        document = decode_musicxml(data)
+        document = decode_musicxml(data, max_bytes=config.max_musicxml_bytes)
     except MusicXmlReadError as error:
         raise ValidationError(NOT_MUSICXML, details=str(error)) from error
     report = validate([document], config=config, repair=False)  # le musicien fait foi

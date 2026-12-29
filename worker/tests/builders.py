@@ -425,7 +425,7 @@ def build_mxl(document: str, *, container: bool = True) -> bytes:
     """MusicXML compressé (.mxl), comme MuseScore l'exporte : le document et, d'ordinaire, le
     `META-INF/container.xml` qui le désigne."""
     buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w") as archive:
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         if container:
             archive.writestr(
                 "META-INF/container.xml",

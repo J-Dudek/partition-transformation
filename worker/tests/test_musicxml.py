@@ -48,3 +48,26 @@ def test_un_musicxml_se_lit_en_clair_ou_compresse(short_part_xml: str) -> None:
 def test_ce_qui_n_est_pas_un_musicxml_est_refuse(data: bytes) -> None:
     with pytest.raises(MusicXmlReadError):
         decode_musicxml(data)
+
+
+def test_une_archive_demesuree_une_fois_decompressee_est_refusee(short_part_xml: str) -> None:
+    size = len(short_part_xml.encode("utf-8"))
+    archive = build_mxl(short_part_xml)
+
+    assert decode_musicxml(archive, max_bytes=size) == short_part_xml
+    with pytest.raises(MusicXmlReadError, match="octets"):
+        decode_musicxml(archive, max_bytes=size - 1)
+
+
+def test_une_archive_abimee_ou_chiffree_est_refusee(short_part_xml: str) -> None:
+    archive = build_mxl(short_part_xml, container=False)
+    data = archive.index(b"partie.musicxml") + len("partie.musicxml")
+    damaged = archive[:data] + b"\xff" * 64 + archive[data + 64 :]
+    # bit 0 des indicateurs de l'entrée, dans l'en-tête local et dans le répertoire central
+    encrypted = bytearray(archive)
+    encrypted[6] |= 1
+    encrypted[archive.index(b"PK\x01\x02") + 8] |= 1
+
+    for unreadable in (damaged, bytes(encrypted)):
+        with pytest.raises(MusicXmlReadError):
+            decode_musicxml(unreadable)
