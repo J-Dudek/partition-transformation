@@ -48,6 +48,15 @@ describe('CatalogueService', () => {
     expect(await retried).toEqual([]);
   });
 
+  it('donne l’archive d’un morceau, entière ou pour un instrument', () => {
+    expect(service.pieceArchiveUrl('p1', 'portrait')).toBe(
+      '/api/pieces/p1/archive?orientation=portrait',
+    );
+    expect(service.pieceArchiveUrl('p1', 'landscape', 'cor-fa')).toBe(
+      '/api/pieces/p1/archive?orientation=landscape&instrument=cor-fa',
+    );
+  });
+
   it('retire une partie et donne ses fichiers', async () => {
     const removed = service.deletePart('p1');
     const request = http.expectOne('/api/parts/p1');

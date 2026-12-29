@@ -11,11 +11,13 @@ import fr.byj6n.partitions.member.MemberIdentity;
 import fr.byj6n.partitions.storage.Download;
 import fr.byj6n.partitions.storage.FileKind;
 import fr.byj6n.partitions.storage.FileStorage;
+import fr.byj6n.partitions.storage.Orientation;
 import java.time.Clock;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -105,16 +107,37 @@ public class CatalogueService {
     }
 
     public PieceDto piece(MemberIdentity actor, UUID id) {
-        Piece piece = pieces.findById(id).orElseThrow(() -> ApiException.notFound(PIECE_NOT_FOUND));
-        List<PartDto> ordered = parts.findByPieceId(id).stream()
-                .sorted(instrumentOrder())
+        Piece piece = findPiece(id);
+        List<PartDto> ordered = orderedParts(id)
                 .map(part -> toDto(part, jobs.lastResult(part.getJob()), actor))
                 .toList();
         return new PieceDto(piece.getId(), piece.getTitle(), piece.getComposer(), piece.getArranger(), ordered);
     }
 
     public Download download(UUID partId, FileKind kind) {
-        Part part = findPart(partId);
+        return download(findPart(partId), kind);
+    }
+
+    /**
+     * PDF des parties d'un morceau en une archive ZIP.
+     *
+     * @param instrument clé du seul instrument voulu (toutes ses voix), ou rien pour tous
+     * @param orientation seul sens de page voulu, ou rien pour les deux
+     */
+    public Download archive(UUID pieceId, @Nullable String instrument, @Nullable Orientation orientation) {
+        Piece piece = findPiece(pieceId);
+        List<Orientation> orientations = orientation == null ? List.of(Orientation.values()) : List.of(orientation);
+        List<Download> pdfs = orderedParts(pieceId)
+                .filter(part -> instrument == null || instrument.equals(part.getInstrument()))
+                .flatMap(part -> orientations.stream().map(sense -> download(part, sense.pdf())))
+                .toList();
+        if (pdfs.isEmpty()) {
+            throw ApiException.notFound(PART_NOT_FOUND);
+        }
+        return Download.archive(pdfs, piece.getTitle());
+    }
+
+    private Download download(Part part, FileKind kind) {
         String path = part.getJob().outputPath(kind);
         return Download.of(storage.read(path), kind, part.header());
     }
@@ -133,6 +156,14 @@ public class CatalogueService {
     private static PartDto toDto(Part part, JobResult result, MemberIdentity actor) {
         ProcessingJob job = part.getJob();
         return PartDto.from(part, result, job.isVisibleTo(actor) ? job.getId() : null);
+    }
+
+    private Piece findPiece(UUID id) {
+        return pieces.findById(id).orElseThrow(() -> ApiException.notFound(PIECE_NOT_FOUND));
+    }
+
+    private Stream<Part> orderedParts(UUID pieceId) {
+        return parts.findByPieceId(pieceId).stream().sorted(instrumentOrder());
     }
 
     private Part findPart(UUID id) {

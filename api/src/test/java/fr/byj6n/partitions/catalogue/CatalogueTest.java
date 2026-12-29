@@ -7,10 +7,15 @@ import fr.byj6n.partitions.job.JobService;
 import fr.byj6n.partitions.support.ApiTest;
 import fr.byj6n.partitions.support.Fixtures;
 import jakarta.servlet.http.Cookie;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -180,6 +185,28 @@ class CatalogueTest extends ApiTest {
     }
 
     @Test
+    void les_parties_d_un_morceau_se_telechargent_en_une_archive() throws Exception {
+        String piece = read(publish(lea, graved(lea, "Marche", "trompette-sib", 1, "Trompette Sib 1")), "$.pieceId");
+        publish(lea, graved(lea, "Marche", "trompette-sib", 2, "Trompette Sib 2"));
+        publish(lea, graved(lea, "Marche", "clarinette-sib", 1, "Clarinette Sib 1"));
+
+        assertThat(archived(piece, ""))
+                .containsExactly(
+                        "Marche - Clarinette Sib 1 (vertical).pdf",
+                        "Marche - Clarinette Sib 1 (horizontal).pdf",
+                        "Marche - Trompette Sib 1 (vertical).pdf",
+                        "Marche - Trompette Sib 1 (horizontal).pdf",
+                        "Marche - Trompette Sib 2 (vertical).pdf",
+                        "Marche - Trompette Sib 2 (horizontal).pdf");
+        assertThat(archived(piece, "?instrument=trompette-sib&orientation=landscape"))
+                .containsExactly(
+                        "Marche - Trompette Sib 1 (horizontal).pdf", "Marche - Trompette Sib 2 (horizontal).pdf");
+        assertThat(mvc.get().uri(archiveOf(piece) + "?instrument=tuba").cookie(lea))
+                .hasStatus(HttpStatus.NOT_FOUND);
+        assertThat(mvc.get().uri(archiveOf(piece))).hasStatus(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
     void un_nom_de_fichier_ne_contient_ni_barre_oblique_ni_accent_perdu() {
         String part = read(publish(lea, graved(lea, "Été / Hiver", "cor-fa", 1, "Cor Fa 1")), "$.id");
 
@@ -261,6 +288,25 @@ class CatalogueTest extends ApiTest {
 
         assertThat(mvc.get().uri(ApiPaths.PIECES)).hasStatus(HttpStatus.UNAUTHORIZED);
         assertThat(mvc.get().uri(ApiPaths.PARTS + "/" + part + "/pdf")).hasStatus(HttpStatus.UNAUTHORIZED);
+    }
+
+    private static String archiveOf(String piece) {
+        return ApiPaths.PIECES + "/" + piece + "/archive";
+    }
+
+    /** Noms des fichiers de l'archive d'un morceau, dans leur ordre. */
+    private List<String> archived(String piece, String query) throws IOException {
+        MvcTestResult archive =
+                mvc.get().uri(archiveOf(piece) + query).cookie(lea).exchange();
+        assertThat(archive).hasStatusOk().hasContentType("application/zip");
+        List<String> names = new ArrayList<>();
+        try (ZipInputStream zip = new ZipInputStream(
+                new ByteArrayInputStream(archive.getResponse().getContentAsByteArray()))) {
+            for (ZipEntry entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+                names.add(entry.getName());
+            }
+        }
+        return names;
     }
 
     /** Dépôt traité par le worker, avec l'en-tête qu'il a gravé ; compositeur « Anonyme ». */

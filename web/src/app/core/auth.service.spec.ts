@@ -93,4 +93,14 @@ describe('AuthService', () => {
     auth.sessionLost();
     expect(auth.member()).toBeNull();
   });
+
+  it('enregistre l’instrument du membre', async () => {
+    const chosen = auth.chooseInstrument('cor-fa', 2);
+    const request = http.expectOne('/api/me/instrument');
+    expect(request.request.method).toBe('PUT');
+    expect(request.request.body).toEqual({ instrument: 'cor-fa', pupitre: 2 });
+    request.flush({ ...MUSICIAN, instrument: 'cor-fa', pupitre: 2 });
+    await chosen;
+    expect(auth.member()?.instrument).toBe('cor-fa');
+  });
 });

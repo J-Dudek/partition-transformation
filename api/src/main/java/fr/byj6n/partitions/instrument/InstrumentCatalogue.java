@@ -1,5 +1,7 @@
 package fr.byj6n.partitions.instrument;
 
+import fr.byj6n.partitions.common.ApiException;
+import fr.byj6n.partitions.common.Texts;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -20,6 +22,8 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @Component
 public class InstrumentCatalogue {
+
+    public static final String UNKNOWN = "Instrument inconnu : %s.";
 
     static final String RESOURCE = "contracts/instruments.json";
 
@@ -44,6 +48,15 @@ public class InstrumentCatalogue {
 
     public Optional<Instrument> find(@Nullable String key) {
         return Optional.ofNullable(key).map(byKey::get);
+    }
+
+    /** Instrument saisi par un utilisateur, ou rien s'il est vide ; refusé s'il n'est pas au catalogue. */
+    public @Nullable Instrument known(@Nullable String key) {
+        String cleaned = Texts.clean(key);
+        if (cleaned == null) {
+            return null;
+        }
+        return find(cleaned).orElseThrow(() -> ApiException.badRequest(UNKNOWN.formatted(cleaned)));
     }
 
     /** Rang dans l'orchestre, pour trier les parties ; les instruments inconnus vont à la fin. */

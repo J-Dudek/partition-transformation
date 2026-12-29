@@ -97,7 +97,13 @@ import { AppearanceMenu } from './shared/appearance-menu';
             >
           }
           <div class="nav-member">
-            <span class="nav-member__name">{{ member.displayName }}</span>
+            <a
+              class="nav-member__name j6n-link"
+              routerLink="/profil"
+              routerLinkActive="is-active"
+              ariaCurrentWhenActive="page"
+              ><span class="j6n-sr-only">Mon profil : </span>{{ member.displayName }}</a
+            >
             <button type="button" class="j6n-btn j6n-btn--ghost j6n-btn--sm" (click)="logOut()">
               Déconnexion
             </button>

@@ -55,6 +55,11 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/job.page').then((m) => m.JobPage),
       },
       {
+        path: 'profil',
+        title: 'Mon profil · Partitions',
+        loadComponent: () => import('./pages/profile.page').then((m) => m.ProfilePage),
+      },
+      {
         path: 'admin',
         title: 'Administration · Partitions',
         canActivate: [adminGuard],

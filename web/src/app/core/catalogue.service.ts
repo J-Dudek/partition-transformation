@@ -18,6 +18,12 @@ export class CatalogueService {
     return firstValueFrom(this.http.get<Piece>(`/api/pieces/${encodeURIComponent(id)}`));
   }
 
+  /** Archive ZIP des PDF d'un morceau dans un sens : toutes ses parties, ou celles d'un instrument. */
+  pieceArchiveUrl(id: string, orientation: Orientation, instrument?: string): string {
+    const params = new URLSearchParams({ orientation, ...(instrument && { instrument }) });
+    return `/api/pieces/${encodeURIComponent(id)}/archive?${params}`;
+  }
+
   partPdfUrl(id: string, orientation: Orientation): string {
     return `/api/parts/${encodeURIComponent(id)}/pdf?orientation=${orientation}`;
   }

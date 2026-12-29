@@ -25,10 +25,13 @@ const engraving = {
 };
 
 const member = (id, name, email, role, lastLoginAt, active = true) => ({
-  id, displayName: name, email: `${email}@exemple.test`, role, active, lastLoginAt,
+  id, displayName: name, email: `${email}@exemple.test`, role, active, lastLoginAt, instrument: null, pupitre: null,
 });
 const CAMILLE = member('m-camille', 'Camille – direction', 'camille', 'ADMIN', '2026-12-14T08:10:00Z');
-const LEA = member('m-lea', 'Léa – clarinette', 'lea', 'MUSICIAN', '2026-12-13T19:42:00Z');
+const LEA = {
+  ...member('m-lea', 'Léa – clarinette', 'lea', 'MUSICIAN', '2026-12-13T19:42:00Z'),
+  instrument: 'clarinette-sib', pupitre: 1,
+};
 const MEMBERS = [
   CAMILLE,
   member('m-chloe', 'Chloé – saxophone alto', 'chloe', 'MUSICIAN', '2026-12-11T21:05:00Z'),
@@ -188,6 +191,7 @@ function install(page, session) {
       return send(TRIAL);
     }
     if (!who) return send({ detail: 'Connectez-vous.' }, 401);
+    if (path === '/api/me/instrument') return send({ ...who, ...JSON.parse(req.postData()) });
     if (path === '/api/members') return send(MEMBERS);
     if (path.startsWith('/api/members/') && method === 'DELETE') return req.respond({ status: 204 });
     if ((match = path.match(/^\/api\/members\/(.+)$/))) return send({ ...MEMBERS.find((m) => m.id === match[1]), ...JSON.parse(req.postData() || '{}') });

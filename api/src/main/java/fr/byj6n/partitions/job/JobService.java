@@ -43,7 +43,6 @@ public class JobService {
 
     static final String NOT_FOUND = "Ce dépôt n'existe pas.";
     static final String EMPTY_FILE = "Le fichier déposé est vide.";
-    static final String UNKNOWN_INSTRUMENT = "Instrument inconnu : %s.";
     static final String TRANSPOSITION_NEEDS_SOURCE = "Indiquez l'instrument de la partie déposée pour la transposer.";
     static final String NOT_TRANSPOSABLE = "%s : partie impossible à transposer.";
     public static final String NOT_READY = "Le traitement de cette partition n'est pas terminé.";
@@ -285,7 +284,7 @@ public class JobService {
     @Transactional
     public JobDto correctHeader(MemberIdentity actor, UUID id, HeaderRequest request) {
         ProcessingJob job = findVisible(actor, id);
-        Instrument instrument = known(request.instrument());
+        Instrument instrument = instruments.known(request.instrument());
         JobResult.Metadata header = result(job)
                 .metadata()
                 .corrected(
@@ -551,8 +550,8 @@ public class JobService {
      * reconnaissance. Le worker applique les mêmes règles.
      */
     private JobRequest validated(SubmitJobForm form) {
-        Instrument instrument = known(form.instrument());
-        Instrument target = known(form.targetInstrument());
+        Instrument instrument = instruments.known(form.instrument());
+        Instrument target = instruments.known(form.targetInstrument());
         if (target != null) {
             if (instrument == null) {
                 throw ApiException.badRequest(TRANSPOSITION_NEEDS_SOURCE);
@@ -568,17 +567,6 @@ public class JobService {
                 form.pupitre(),
                 key(target),
                 Objects.requireNonNullElse(form.octaveShift(), 0));
-    }
-
-    /** Instrument saisi, ou rien s'il ne l'est pas ; refusé s'il n'est pas au catalogue. */
-    private @Nullable Instrument known(@Nullable String key) {
-        String cleaned = Texts.clean(key);
-        if (cleaned == null) {
-            return null;
-        }
-        return instruments
-                .find(cleaned)
-                .orElseThrow(() -> ApiException.badRequest(UNKNOWN_INSTRUMENT.formatted(cleaned)));
     }
 
     private static @Nullable String key(@Nullable Instrument instrument) {

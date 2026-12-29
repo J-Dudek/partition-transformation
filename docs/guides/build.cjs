@@ -300,6 +300,7 @@ function musicianBody() {
         '<span class="ui">Aperçu</span> : voir les notes et les écouter.',
       ],
     })}
+    <p><strong>Vos parties d'abord.</strong> Touchez votre nom, en haut de la page, pour indiquer votre instrument et votre voix : ils passent en tête de chaque morceau. En haut du morceau, <span class="ui">Toutes les parties (ZIP)</span> télécharge tous ses PDF d'un coup ; à côté d'un instrument, <span class="ui">Toutes les voix (ZIP)</span> ne prend que les siens.</p>
     <p><span class="ui">Aperçu</span> affiche la partie dans la page. <span class="ui">Écouter</span> la joue au tempo écrit, ou plus lentement avec <span class="ui">Lent</span> : la mesure jouée est surlignée. Touchez une mesure pour l'écouter à partir d'elle, ou indiquez son numéro dans <span class="ui">depuis la mesure</span>.</p>
     ${fig('m06-morceau-apercu', 'Aperçu d’une voix, avec l’écoute.')}
     ${phone('m07-telephone-morceau', 'Le même morceau sur un téléphone.', `

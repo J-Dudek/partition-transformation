@@ -11,6 +11,10 @@ export interface Member {
   role: Role;
   active: boolean;
   lastLoginAt: string | null;
+  /** Clé de l'instrument que joue le membre, s'il l'a indiqué. */
+  instrument: string | null;
+  /** Sa voix dans cet instrument. */
+  pupitre: number | null;
 }
 
 export interface Invitation {

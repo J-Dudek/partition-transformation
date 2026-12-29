@@ -6,7 +6,8 @@ vertical et en horizontal, en occupant au mieux la page (en-tête sur une ligne 
 instrument et pupitre),
 peut la **transposer** pour un autre instrument, puis la range dans un **catalogue réservé aux
 membres** : la liste des morceaux, puis pour chacun ses parties rangées par instrument et par
-voix, où chacun télécharge le sens qui convient à sa lyre, ou le MusicXML pour l'ouvrir dans
+voix, celles de son propre instrument d'abord, où chacun télécharge le sens qui convient à sa lyre
+(une partie, toutes les voix d'un instrument ou le morceau entier en ZIP), ou le MusicXML pour l'ouvrir dans
 MuseScore, avec le titre, les auteurs et l'instrument de l'en-tête. On peut **ajuster la mise en page** (tout sur une seule page,
 ou taille de la musique, espace entre les lignes, mesures par ligne) avec un aperçu fidèle dans le
 navigateur, et **corriger l'en-tête**, avant comme après la publication. Accès par invitation et

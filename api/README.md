@@ -49,6 +49,7 @@ par champ pour les saisies invalides.
 | GET     | `/api/invitations/preview?token=`  | public  | adresse de l'invitation                      |
 | POST    | `/api/invitations/accept`          | public  | `{token, displayName}` → compte et session   |
 | GET     | `/api/me`                          |         | membre connecté                              |
+| PUT     | `/api/me/instrument`               |         | `{instrument, pupitre}` : ce que joue le membre |
 | GET     | `/api/instruments`                 | public  | instruments, des aigus aux percussions       |
 | GET     | `/api/engraving`                   | public  | règles de mise en page (bornes, options de Verovio) |
 | POST    | `/api/jobs`                        |         | dépôt multipart (`file` + saisie facultative) |
@@ -68,6 +69,7 @@ par champ pour les saisies invalides.
 | GET     | `/api/public/jobs/{token}/pdf`, `…/musicxml`, `…/original/{page}`, `…/file/archive` | public | fichiers de l'essai (`?part=N`), jusqu'à `expiresAt` |
 | POST    | `/api/public/jobs/{token}/engraving` | public | regrave l'essai (202)                       |
 | GET     | `/api/pieces?q=`, `/api/pieces/{id}` |       | morceaux et leurs parties                    |
+| GET     | `/api/pieces/{id}/archive`         |         | PDF du morceau en ZIP (`?instrument=` et `?orientation=` facultatifs) |
 | GET     | `/api/parts/{id}/pdf`, `…/musicxml` |        | fichiers d'une partie publiée                |
 | DELETE  | `/api/parts/{id}`                  | admin   | retire une partie                            |
 | GET     | `/api/members`                     | admin   | membres                                      |

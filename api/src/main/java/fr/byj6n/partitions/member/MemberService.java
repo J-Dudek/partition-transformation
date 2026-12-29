@@ -2,6 +2,8 @@ package fr.byj6n.partitions.member;
 
 import fr.byj6n.partitions.common.AfterCommit;
 import fr.byj6n.partitions.common.ApiException;
+import fr.byj6n.partitions.instrument.Instrument;
+import fr.byj6n.partitions.instrument.InstrumentCatalogue;
 import fr.byj6n.partitions.mail.Mail;
 import fr.byj6n.partitions.mail.MailDispatcher;
 import fr.byj6n.partitions.mail.MailTemplates;
@@ -26,6 +28,7 @@ public class MemberService {
 
     private final MemberRepository members;
     private final MemberSessions sessions;
+    private final InstrumentCatalogue instruments;
     private final List<MemberHandover> handovers;
     private final MailTemplates templates;
     private final MailDispatcher mails;
@@ -34,12 +37,14 @@ public class MemberService {
     MemberService(
             MemberRepository members,
             MemberSessions sessions,
+            InstrumentCatalogue instruments,
             List<MemberHandover> handovers,
             MailTemplates templates,
             MailDispatcher mails,
             Clock clock) {
         this.members = members;
         this.sessions = sessions;
+        this.instruments = instruments;
         this.handovers = handovers;
         this.templates = templates;
         this.mails = mails;
@@ -88,6 +93,15 @@ public class MemberService {
     public MemberDto recordLogin(UUID id) {
         Member member = find(id);
         member.recordLogin(clock.instant());
+        return MemberDto.from(member);
+    }
+
+    /** Instrument et pupitre que joue le membre, choisis par lui-même. */
+    @Transactional
+    public MemberDto chooseInstrument(MemberIdentity actor, InstrumentRequest request) {
+        Instrument instrument = instruments.known(request.instrument());
+        Member member = find(actor.id());
+        member.chooseInstrument(instrument == null ? null : instrument.key(), request.pupitre());
         return MemberDto.from(member);
     }
 

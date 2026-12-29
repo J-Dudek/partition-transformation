@@ -3,6 +3,7 @@ package fr.byj6n.partitions.job;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import fr.byj6n.partitions.config.ApiPaths;
+import fr.byj6n.partitions.instrument.InstrumentCatalogue;
 import fr.byj6n.partitions.security.RateLimitFilter;
 import fr.byj6n.partitions.security.SecretToken;
 import fr.byj6n.partitions.support.ApiTest;
@@ -168,7 +169,7 @@ class PublicJobTest extends ApiTest {
                 .hasStatus(HttpStatus.BAD_REQUEST)
                 .bodyJson()
                 .extractingPath("$.detail")
-                .isEqualTo(JobService.UNKNOWN_INSTRUMENT.formatted("kazoo"));
+                .isEqualTo(InstrumentCatalogue.UNKNOWN.formatted("kazoo"));
         assertThat(submitPublic(VISITOR, new byte[0], Map.of())).hasStatus(HttpStatus.BAD_REQUEST);
         assertThat(remaining()).isEmpty();
     }

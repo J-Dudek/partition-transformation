@@ -54,6 +54,13 @@ export class AuthService {
     }
   }
 
+  /** Instrument et voix que joue le membre connecté. */
+  async chooseInstrument(instrument: string | null, pupitre: number | null): Promise<void> {
+    this.current.set(
+      await firstValueFrom(this.http.put<Member>('/api/me/instrument', { instrument, pupitre })),
+    );
+  }
+
   previewInvitation(token: string): Promise<InvitationPreview> {
     return firstValueFrom(
       this.http.get<InvitationPreview>('/api/invitations/preview', { params: { token } }),

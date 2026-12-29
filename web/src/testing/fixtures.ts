@@ -17,6 +17,8 @@ export const MUSICIAN: Member = {
   role: 'MUSICIAN',
   active: true,
   lastLoginAt: '2026-12-10T18:00:00Z',
+  instrument: null,
+  pupitre: null,
 };
 
 export const ADMIN: Member = {

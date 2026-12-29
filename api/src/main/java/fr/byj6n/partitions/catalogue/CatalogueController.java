@@ -52,6 +52,15 @@ class CatalogueController {
         return catalogue.piece(me, id);
     }
 
+    /** PDF des parties d'un morceau en ZIP : toutes ou celles d'un instrument, dans un sens ou les deux. */
+    @GetMapping(ApiPaths.PIECES + "/{id}/archive")
+    ResponseEntity<Resource> archive(
+            @PathVariable UUID id,
+            @RequestParam(required = false) @Nullable String instrument,
+            @RequestParam(required = false) @Nullable Orientation orientation) {
+        return catalogue.archive(id, instrument, orientation).toResponse();
+    }
+
     /** PDF de la partie dans le sens choisi par le musicien (vertical par défaut). */
     @GetMapping(ApiPaths.PARTS + "/{id}/pdf")
     ResponseEntity<Resource> pdf(
