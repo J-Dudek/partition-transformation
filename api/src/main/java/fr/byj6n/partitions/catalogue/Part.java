@@ -62,6 +62,17 @@ class Part extends AssignedIdEntity {
         this.createdAt = createdAt;
     }
 
+    /** Instrument et pupitre corrigés par un musicien. */
+    void describe(@Nullable String instrument, @Nullable Integer pupitre, String label) {
+        this.instrument = instrument;
+        this.pupitre = pupitre;
+        this.label = label;
+    }
+
+    void moveTo(Piece piece) {
+        this.piece = piece;
+    }
+
     Piece getPiece() {
         return piece;
     }

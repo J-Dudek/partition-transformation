@@ -1,7 +1,14 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, ElementRef, input, output, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { EngravingRequest, Issue, JobState, MeasureBox, ORIENTATIONS } from '../core/api.models';
+import {
+  EngravingRequest,
+  HeaderRequest,
+  Issue,
+  JobState,
+  MeasureBox,
+  ORIENTATIONS,
+} from '../core/api.models';
 import { JobFiles } from '../core/job-files';
 import {
   flaggedMeasures,
@@ -13,6 +20,7 @@ import {
 } from '../core/labels';
 import { errorMessage } from '../core/problem';
 import { EngravingPane, View, VIEWS } from './engraving-pane';
+import { HeaderEditor } from './header-editor';
 import { LayoutEditor } from './layout-editor';
 import { NoteEditor } from './note-editor';
 import { NotesLoader } from './notes-loader';
@@ -23,8 +31,8 @@ import { SharePdf } from './share-pdf';
  * Résultat d'un traitement, déposé par un membre ou lors d'un essai sans compte : avancement ou
  * échec, puis caractéristiques, anomalies, téléchargements et aperçu (PDF ou notes reconnues). Le
  * contenu projeté prend place en tête des actions (publication pour un membre). Une partie
- * modifiable se regrave avec d'autres réglages de mise en page (`engrave`) ; les notes de celle
- * d'un membre se corrigent dans l'éditeur de notes, ou par un MusicXML corrigé dans MuseScore
+ * modifiable se regrave avec d'autres réglages de mise en page (`engrave`) ; celle d'un membre se
+ * corrige : son en-tête (`correctHeader`), et ses notes dans l'éditeur de notes, ou par un MusicXML corrigé dans MuseScore
  * (`correct`). Quand le traitement a gardé l'original, gravure et original se comparent côte à côte
  * en plein écran, et la mesure qu'une anomalie signale s'y montre encadrée.
  */
@@ -32,6 +40,7 @@ import { SharePdf } from './share-pdf';
   selector: 'app-job-view',
   imports: [
     EngravingPane,
+    HeaderEditor,
     LayoutEditor,
     NgTemplateOutlet,
     NoteEditor,
@@ -179,13 +188,22 @@ import { SharePdf } from './share-pdf';
 
               <div class="j6n-card j6n-stack j6n-gap-3 actions">
                 <ng-content />
-                @if (editable() && !editing()) {
+                @if (editable() && editing() !== 'layout') {
                   <button
                     type="button"
                     class="j6n-btn j6n-btn--secondary j6n-btn--block"
-                    (click)="edit()"
+                    (click)="editLayout()"
                   >
                     Ajuster la mise en page
+                  </button>
+                }
+                @if (correctable() && editing() !== 'header') {
+                  <button
+                    type="button"
+                    class="j6n-btn j6n-btn--secondary j6n-btn--block"
+                    (click)="editing.set('header')"
+                  >
+                    Corriger l’en-tête
                   </button>
                 }
                 @if (correctable()) {
@@ -244,14 +262,21 @@ import { SharePdf } from './share-pdf';
             </div>
 
             <div class="job-preview j6n-stack j6n-gap-3">
-              @if (editing()) {
+              @if (editing() === 'header') {
+                <h2 class="j6n-h4">Corriger l’en-tête</h2>
+                <app-header-editor
+                  [metadata]="result.metadata"
+                  (corrected)="submitHeader($event)"
+                  (cancelled)="editing.set(null)"
+                />
+              } @else if (editing() === 'layout') {
                 <h2 class="j6n-h4">Ajuster la mise en page</h2>
                 @if (musicXml(); as xml) {
                   <app-layout-editor
                     [musicXml]="xml"
                     [result]="result"
                     (engrave)="submit($event)"
-                    (cancelled)="editing.set(false)"
+                    (cancelled)="editing.set(null)"
                   />
                 } @else {
                   <div class="j6n-skeleton" style="height: 10rem" aria-label="Chargement"></div>
@@ -353,7 +378,7 @@ import { SharePdf } from './share-pdf';
               Contrôle et gravure de votre MusicXML corrigé : les nouveaux PDF arrivent dans
               quelques secondes.
             } @else if (job().reengraving) {
-              Regravure avec vos réglages : les nouveaux PDF arrivent dans quelques secondes.
+              Regravure de la partie : les nouveaux PDF arrivent dans quelques secondes.
             } @else if (job().status === 'PENDING') {
               En file d’attente : le traitement démarre dès que le serveur est libre.
             } @else {
@@ -505,21 +530,24 @@ export class JobView {
   readonly files = input.required<JobFiles>();
   /** Où déposer à nouveau après un échec. */
   readonly retryLink = input.required<string>();
-  /** La mise en page peut encore être réglée (pas une fois la partie publiée). */
+  /** La mise en page peut être réglée. */
   readonly editable = input(false);
-  /** La lecture d'Audiveris peut être remplacée par un MusicXML corrigé (membre, publiée ou non). */
+  /** L'en-tête et les notes se corrigent (membre, partie publiée ou non). */
   readonly correctable = input(false);
   /** Le membre a demandé un courriel à la fin du traitement. */
   readonly notifyByEmail = input(false);
   /** Regravure demandée avec ces réglages ; la page l'envoie puis suit le dépôt. */
   readonly engrave = output<EngravingRequest>();
+  /** En-tête corrigé, à graver ; la page l'envoie puis suit le dépôt. */
+  readonly correctHeader = output<HeaderRequest>();
   /** MusicXML corrigé à graver à la place de la lecture ; la page l'envoie puis suit le dépôt. */
   readonly correct = output<File>();
 
   protected readonly error = signal('');
   protected readonly musicXml = signal<string | null>(null);
   protected readonly view = signal<View>('portrait');
-  protected readonly editing = signal(false);
+  /** Formulaire ouvert à la place de l'aperçu. */
+  protected readonly editing = signal<'layout' | 'header' | null>(null);
   /** Gravure et original côte à côte, en plein écran. */
   protected readonly comparing = signal(false);
   private readonly compareDialog = viewChild<ElementRef<HTMLDialogElement>>('compareDialog');
@@ -576,14 +604,19 @@ export class JobView {
     }
   }
 
-  protected edit(): void {
-    this.editing.set(true);
+  protected editLayout(): void {
+    this.editing.set('layout');
     void this.loadMusicXml();
   }
 
   protected submit(request: EngravingRequest): void {
-    this.editing.set(false);
+    this.editing.set(null);
     this.engrave.emit(request);
+  }
+
+  protected submitHeader(header: HeaderRequest): void {
+    this.editing.set(null);
+    this.correctHeader.emit(header);
   }
 
   /** Ouvre l'éditeur de notes dès le MusicXML chargé ; s'il ne se charge pas, l'erreur reste seule. */

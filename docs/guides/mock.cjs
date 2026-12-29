@@ -142,6 +142,7 @@ const PIECES = [
 const part = (id, label, instrument, pupitre) => ({
   id, pieceId: 'p-saints', label, instrument, pupitre, pageCounts: { portrait: 1, landscape: 1 },
   createdAt: '2026-12-13T20:10:00Z',
+  jobId: id === 'part-tp1' ? 'file-tp1' : null,
 });
 const SAINTS = {
   id: 'p-saints', title: TITLE, composer: 'Traditionnel', arranger: null,

@@ -19,7 +19,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Regravure : une partie reconnue est remise en page avec les réglages du musicien (taille de la
- * musique, espacement, mesures par ligne), sans nouvelle reconnaissance, avant sa publication.
+ * musique, espacement, mesures par ligne), sans nouvelle reconnaissance, publiée ou non.
  */
 class JobEngravingTest extends ApiTest {
 
@@ -123,17 +123,18 @@ class JobEngravingTest extends ApiTest {
     }
 
     @Test
-    void une_partie_publiee_ne_se_regrave_plus() {
+    void une_partie_publiee_se_regrave_et_reste_au_catalogue() {
         UUID id = submitted(lea, Map.of());
         fixtures.succeed(id);
-        assertThat(publish(lea, id)).hasStatus(HttpStatus.CREATED);
+        String part = read(publish(lea, id), "$.id");
 
-        assertThat(engrave(lea, id, SETTINGS))
-                .hasStatus(HttpStatus.CONFLICT)
-                .bodyJson()
-                .extractingPath("$.detail")
-                .isEqualTo(JobService.PUBLISHED);
-        assertThat(queue(id)).containsEntry("kind", "PROCESS");
+        MvcTestResult engraving = engrave(lea, id, SETTINGS);
+
+        assertThat(engraving).hasStatus(HttpStatus.ACCEPTED);
+        assertThat(engraving).bodyJson().extractingPath("$.partId").isEqualTo(part);
+        assertThat(queue(id)).containsEntry("kind", "ENGRAVE");
+        assertThat(mvc.get().uri(ApiPaths.PARTS + "/" + part + "/pdf").cookie(lea))
+                .hasStatusOk();
     }
 
     @Test

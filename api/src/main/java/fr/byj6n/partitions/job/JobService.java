@@ -209,8 +209,7 @@ public class JobService {
      */
     public ProcessingJob findVisible(MemberIdentity actor, UUID id) {
         return jobs.findById(id)
-                .filter(job -> !job.isTrial()
-                        && (actor.role() == Role.ADMIN || actor.id().equals(job.getSubmittedBy())))
+                .filter(job -> job.isVisibleTo(actor))
                 .orElseThrow(() -> ApiException.notFound(NOT_FOUND));
     }
 
@@ -268,15 +267,37 @@ public class JobService {
 
     /**
      * Regrave la partie avec les réglages du musicien, sans nouvelle reconnaissance : refusé tant que
-     * la partition n'est pas prête, et une fois sa partie publiée.
+     * la partition n'est pas prête. Le catalogue sert les fichiers d'une partie publiée, il suit donc.
      */
     @Transactional
     public JobDto engrave(MemberIdentity actor, UUID id, EngravingRequest request) {
         findVisible(actor, id);
-        if (!publications.partIdsByJob(List.of(id)).isEmpty()) {
-            throw ApiException.conflict(PUBLISHED);
-        }
         requestEngraving(id, request);
+        return get(actor, id);
+    }
+
+    /**
+     * Corrige l'en-tête de la partie (titre, auteurs, instrument, pupitre) et la regrave avec les
+     * derniers réglages demandés ; publiée, elle suit cet en-tête au catalogue, au besoin dans un autre
+     * morceau. Refusé tant que la partition n'est pas prête. Le nouvel en-tête reste acquis même si
+     * la regravure échoue : seuls les PDF gardent alors l'ancien, jusqu'à la prochaine.
+     */
+    @Transactional
+    public JobDto correctHeader(MemberIdentity actor, UUID id, HeaderRequest request) {
+        ProcessingJob job = findVisible(actor, id);
+        Instrument instrument = known(request.instrument());
+        JobResult.Metadata header = result(job)
+                .metadata()
+                .corrected(
+                        request.title().strip(),
+                        Texts.clean(request.composer()),
+                        Texts.clean(request.arranger()),
+                        instrument,
+                        request.pupitre());
+        if (jobs.requestRevision(id, JobKind.ENGRAVE.name(), null, worker.write(header)) == 0) {
+            throw ApiException.conflict(NOT_ENGRAVABLE);
+        }
+        publications.headerCorrected(id, header, actor.id());
         return get(actor, id);
     }
 
@@ -292,7 +313,7 @@ public class JobService {
         if (file.isEmpty() || !isMusicXml(file.getOriginalFilename())) {
             throw ApiException.badRequest(NOT_MUSICXML);
         }
-        if (jobs.requestRevision(id, JobKind.CORRECT.name(), null) == 0) {
+        if (jobs.requestRevision(id, JobKind.CORRECT.name(), null, null) == 0) {
             throw ApiException.conflict(NOT_CORRECTABLE);
         }
         try (InputStream content = file.getInputStream()) {
@@ -367,7 +388,7 @@ public class JobService {
     private void requestEngraving(UUID id, EngravingRequest request) {
         engravingRules.check(request.portrait());
         engravingRules.check(request.landscape());
-        if (jobs.requestRevision(id, JobKind.ENGRAVE.name(), worker.write(request)) == 0) {
+        if (jobs.requestRevision(id, JobKind.ENGRAVE.name(), worker.write(request), null) == 0) {
             throw ApiException.conflict(NOT_ENGRAVABLE);
         }
     }
@@ -530,8 +551,8 @@ public class JobService {
      * reconnaissance. Le worker applique les mêmes règles.
      */
     private JobRequest validated(SubmitJobForm form) {
-        String instrument = known(form.instrument());
-        String target = known(form.targetInstrument());
+        Instrument instrument = known(form.instrument());
+        Instrument target = known(form.targetInstrument());
         if (target != null) {
             if (instrument == null) {
                 throw ApiException.badRequest(TRANSPOSITION_NEEDS_SOURCE);
@@ -543,22 +564,28 @@ public class JobService {
                 Texts.clean(form.title()),
                 Texts.clean(form.composer()),
                 Texts.clean(form.arranger()),
-                instrument,
+                key(instrument),
                 form.pupitre(),
-                target,
+                key(target),
                 Objects.requireNonNullElse(form.octaveShift(), 0));
     }
 
-    private @Nullable String known(@Nullable String key) {
+    /** Instrument saisi, ou rien s'il ne l'est pas ; refusé s'il n'est pas au catalogue. */
+    private @Nullable Instrument known(@Nullable String key) {
         String cleaned = Texts.clean(key);
-        if (cleaned != null && instruments.find(cleaned).isEmpty()) {
-            throw ApiException.badRequest(UNKNOWN_INSTRUMENT.formatted(cleaned));
+        if (cleaned == null) {
+            return null;
         }
-        return cleaned;
+        return instruments
+                .find(cleaned)
+                .orElseThrow(() -> ApiException.badRequest(UNKNOWN_INSTRUMENT.formatted(cleaned)));
     }
 
-    private void transposable(String key) {
-        Instrument instrument = instruments.find(key).orElseThrow();
+    private static @Nullable String key(@Nullable Instrument instrument) {
+        return instrument == null ? null : instrument.key();
+    }
+
+    private static void transposable(Instrument instrument) {
         if (!instrument.transposable()) {
             throw ApiException.badRequest(NOT_TRANSPOSABLE.formatted(instrument.name()));
         }

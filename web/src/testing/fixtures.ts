@@ -1,5 +1,6 @@
 import {
   EngravingRules,
+  Instrument,
   Job,
   JobFilePart,
   JobResult,
@@ -25,6 +26,12 @@ export const ADMIN: Member = {
   displayName: 'Chef',
   role: 'ADMIN',
 };
+
+export const INSTRUMENTS: Instrument[] = [
+  { key: 'clarinette-sib', name: 'Clarinette Sib', tonality: 'Sib', transposable: true },
+  { key: 'trompette-sib', name: 'Trompette Sib', tonality: 'Sib', transposable: true },
+  { key: 'cor-fa', name: 'Cor Fa', tonality: 'Fa', transposable: true },
+];
 
 export function result(overrides: Partial<JobResult> = {}): JobResult {
   return {
@@ -103,6 +110,7 @@ export function part(overrides: Partial<Part> = {}): Part {
     pupitre: 2,
     pageCounts: { portrait: 1, landscape: 2 },
     createdAt: '2026-12-12T21:38:00Z',
+    jobId: null,
     ...overrides,
   };
 }

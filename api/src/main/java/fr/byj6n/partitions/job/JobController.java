@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
@@ -74,7 +75,15 @@ class JobController {
         return jobs.archive(me, id).toResponse();
     }
 
-    /** Regrave la partie avec d'autres réglages de mise en page, avant sa publication. */
+    /** Corrige l'en-tête (titre, auteurs, instrument, pupitre), avant comme après la publication. */
+    @PutMapping(ApiPaths.JOBS + "/{id}/header")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    JobDto correctHeader(
+            @CurrentMember MemberIdentity me, @PathVariable UUID id, @Valid @RequestBody HeaderRequest request) {
+        return jobs.correctHeader(me, id, request);
+    }
+
+    /** Regrave la partie avec d'autres réglages de mise en page, avant comme après la publication. */
     @PostMapping(ApiPaths.JOBS + "/{id}/engraving")
     @ResponseStatus(HttpStatus.ACCEPTED)
     JobDto engrave(

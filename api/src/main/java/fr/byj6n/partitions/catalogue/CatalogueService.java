@@ -12,7 +12,6 @@ import fr.byj6n.partitions.storage.Download;
 import fr.byj6n.partitions.storage.FileKind;
 import fr.byj6n.partitions.storage.FileStorage;
 import java.time.Clock;
-import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -30,6 +29,7 @@ public class CatalogueService {
     static final String ALREADY_PUBLISHED = "Cette partie est déjà au catalogue.";
 
     private final PieceRepository pieces;
+    private final PieceRegistry registry;
     private final PartRepository parts;
     private final JobService jobs;
     private final InstrumentCatalogue instruments;
@@ -38,12 +38,14 @@ public class CatalogueService {
 
     CatalogueService(
             PieceRepository pieces,
+            PieceRegistry registry,
             PartRepository parts,
             JobService jobs,
             InstrumentCatalogue instruments,
             FileStorage storage,
             Clock clock) {
         this.pieces = pieces;
+        this.registry = registry;
         this.parts = parts;
         this.jobs = jobs;
         this.instruments = instruments;
@@ -87,24 +89,26 @@ public class CatalogueService {
 
     private PartDto publish(MemberIdentity actor, ProcessingJob job, JobResult result) {
         JobResult.Metadata metadata = result.metadata();
-        Instant now = clock.instant();
-        Piece piece = PieceIdentity.find(pieces.findByTitle(metadata.title()), Piece::getComposer, metadata.composer())
-                .orElseGet(() -> pieces.save(
-                        new Piece(metadata.title(), metadata.composer(), metadata.arranger(), actor.id(), now)));
-        Part part = parts.saveAndFlush(
-                new Part(piece, job, metadata.instrument(), metadata.pupitre(), metadata.partLabel(), actor.id(), now));
-        return PartDto.from(part, result);
+        Part part = parts.saveAndFlush(new Part(
+                registry.join(metadata, actor.id()),
+                job,
+                metadata.instrument(),
+                metadata.pupitre(),
+                metadata.partLabel(),
+                actor.id(),
+                clock.instant()));
+        return toDto(part, result, actor);
     }
 
     public List<PieceSummary> search(@Nullable String query) {
         return pieces.search(Texts.containsPattern(query));
     }
 
-    public PieceDto piece(UUID id) {
+    public PieceDto piece(MemberIdentity actor, UUID id) {
         Piece piece = pieces.findById(id).orElseThrow(() -> ApiException.notFound(PIECE_NOT_FOUND));
         List<PartDto> ordered = parts.findByPieceId(id).stream()
                 .sorted(instrumentOrder())
-                .map(part -> PartDto.from(part, jobs.lastResult(part.getJob())))
+                .map(part -> toDto(part, jobs.lastResult(part.getJob()), actor))
                 .toList();
         return new PieceDto(piece.getId(), piece.getTitle(), piece.getComposer(), piece.getArranger(), ordered);
     }
@@ -122,9 +126,13 @@ public class CatalogueService {
         Piece piece = part.getPiece();
         parts.delete(part);
         parts.flush();
-        if (parts.countByPieceId(piece.getId()) == 0) {
-            pieces.delete(piece);
-        }
+        registry.removeIfEmpty(piece);
+    }
+
+    /** Seuls le membre qui a déposé la partie et les administrateurs reçoivent le lien vers son dépôt. */
+    private static PartDto toDto(Part part, JobResult result, MemberIdentity actor) {
+        ProcessingJob job = part.getJob();
+        return PartDto.from(part, result, job.isVisibleTo(actor) ? job.getId() : null);
     }
 
     private Part findPart(UUID id) {

@@ -18,7 +18,8 @@ import { SharePdf } from '../shared/share-pdf';
 
 /**
  * Un morceau et ses parties, rangées par instrument (des aigus aux percussions) puis par voix :
- * téléchargement du PDF A5 vertical ou horizontal et du MusicXML, aperçu, retrait (administrateur).
+ * téléchargement du PDF A5 vertical ou horizontal et du MusicXML, aperçu, modification (membre qui
+ * l'a déposée, administrateur), retrait (administrateur).
  */
 @Component({
   selector: 'app-piece-page',
@@ -95,6 +96,13 @@ import { SharePdf } from '../shared/share-pdf';
                       >
                         {{ previewed() === part.id ? 'Masquer' : 'Aperçu' }}
                       </button>
+                      @if (part.jobId) {
+                        <a
+                          class="j6n-btn j6n-btn--secondary j6n-btn--sm"
+                          [routerLink]="['/depots', part.jobId]"
+                          >Modifier</a
+                        >
+                      }
                       @if (isAdmin()) {
                         <app-confirm-button
                           label="Retirer"

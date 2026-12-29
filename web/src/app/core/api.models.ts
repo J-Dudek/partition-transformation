@@ -93,6 +93,15 @@ export interface Engraving {
 /** Demande de regravure : réglages des deux sens de page. */
 export type EngravingRequest = Record<Orientation, LayoutSettings>;
 
+/** En-tête corrigé par le musicien ; un auteur absent disparaît de l'en-tête. */
+export interface HeaderRequest {
+  title: string;
+  composer: string | null;
+  arranger: string | null;
+  instrument: string | null;
+  pupitre: number | null;
+}
+
 /** Bornes d'un réglage ; `default` quand le worker ne le calcule pas. */
 export interface Bounds {
   min: number;
@@ -254,6 +263,8 @@ export interface Part {
   /** Nombre de pages du PDF dans chaque sens. */
   pageCounts: Record<Orientation, number>;
   createdAt: string;
+  /** Dépôt dont vient la partie, pour ceux qui peuvent la corriger. */
+  jobId: string | null;
 }
 
 export interface Piece {

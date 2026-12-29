@@ -1,7 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { engravingRules, filePart, job, result } from '../../testing/fixtures';
+import { engravingRules, filePart, INSTRUMENTS, job, result } from '../../testing/fixtures';
 import { AUTOMATIC_LAYOUT, Issue, JobFilePart } from '../core/api.models';
+import { CatalogueService } from '../core/catalogue.service';
 import { EngravingRulesService } from '../core/engraving-rules.service';
 import { JobsService } from '../core/jobs.service';
 import { POLL_INTERVAL } from '../core/poller';
@@ -18,6 +19,7 @@ describe('JobPage', () => {
     delete: vi.fn(),
     engrave: vi.fn(),
     correct: vi.fn(),
+    correctHeader: vi.fn(),
     publishFile: vi.fn(),
     deleteFile: vi.fn(),
     files: vi.fn((id: string) => ({
@@ -34,6 +36,10 @@ describe('JobPage', () => {
       providers: [
         provideRouter([]),
         { provide: JobsService, useValue: service },
+        {
+          provide: CatalogueService,
+          useValue: { allInstruments: () => Promise.resolve(INSTRUMENTS) },
+        },
         {
           provide: EngravingRulesService,
           useValue: { get: () => Promise.resolve(engravingRules()) },
@@ -311,7 +317,7 @@ describe('JobPage', () => {
 
     await vi.waitFor(async () => {
       await fixture.whenStable();
-      expect(element.textContent).toContain('Regravure avec vos réglages');
+      expect(element.textContent).toContain('Regravure de la partie');
     });
     expect(service.engrave).toHaveBeenCalledWith('job-1', {
       portrait: AUTOMATIC_LAYOUT,
@@ -341,13 +347,72 @@ describe('JobPage', () => {
     expect(element.textContent).toContain('Télécharger le PDF vertical');
   });
 
-  it('ne propose plus d’ajuster une partie publiée, mais la corrige encore', async () => {
+  it('ajuste et corrige encore une partie publiée', async () => {
     service.get.mockResolvedValue(job({ status: 'SUCCEEDED', result: result(), partId: 'part-1' }));
     const { element } = await open();
-    expect(element.textContent).not.toContain('Ajuster la mise en page');
+    expect(element.textContent).toContain('Ajuster la mise en page');
+    expect(element.textContent).toContain('Corriger l’en-tête');
     expect(element.textContent).toContain('Corriger les notes');
     expect(element.textContent).toContain('Remplacer par un MusicXML corrigé');
-    expect(element.textContent).toContain('Une correction des notes l’y remplace');
+    expect(element.textContent).toContain(
+      'Une correction ou une nouvelle mise en page l’y remplace',
+    );
+  });
+
+  it('corrige l’en-tête de la partie puis suit sa regravure', async () => {
+    service.get.mockResolvedValue(job({ status: 'SUCCEEDED', result: result(), partId: 'part-1' }));
+    const pending = job({
+      status: 'PENDING',
+      reengraving: true,
+      kind: 'ENGRAVE',
+      result: result(),
+    });
+    service.correctHeader.mockResolvedValue(pending);
+    const { fixture, element } = await open();
+
+    button(element, 'Corriger l’en-tête').click();
+    await fixture.whenStable();
+    const field = (id: string) => element.querySelector<HTMLInputElement>(id)!;
+    const type = (id: string, value: string) => {
+      field(id).value = value;
+      field(id).dispatchEvent(new Event('input'));
+    };
+    expect(field('#header-title').value).toBe('Marche');
+    expect(field('#instrument').value).toBe('trompette-sib');
+    type('#header-title', ' La Marche ');
+    type('#header-composer', '');
+    field('#instrument').value = 'cor-fa';
+    field('#instrument').dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    service.get.mockResolvedValueOnce(pending);
+    button(element, 'Regraver les PDF').click();
+    await fixture.whenStable();
+
+    expect(service.correctHeader).toHaveBeenCalledWith('job-1', {
+      title: 'La Marche',
+      composer: null,
+      arranger: null,
+      instrument: 'cor-fa',
+      pupitre: 2,
+    });
+    expect(element.textContent).toContain('Regravure de la partie');
+  });
+
+  it('demande un titre pour corriger l’en-tête', async () => {
+    service.get.mockResolvedValue(job({ status: 'SUCCEEDED', result: result() }));
+    const { fixture, element } = await open();
+    button(element, 'Corriger l’en-tête').click();
+    await fixture.whenStable();
+
+    const title = element.querySelector<HTMLInputElement>('#header-title')!;
+    title.value = ' ';
+    title.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    expect(button(element, 'Regraver les PDF').disabled).toBe(true);
+
+    button(element, 'Annuler').click();
+    await fixture.whenStable();
+    expect(element.querySelector('app-header-editor')).toBeNull();
   });
 
   it('remplace la lecture par le MusicXML corrigé puis suit sa gravure', async () => {

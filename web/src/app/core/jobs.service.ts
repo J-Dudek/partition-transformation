@@ -1,7 +1,15 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { EngravingRequest, Job, JobFilePart, JobStatus, Part, SubmitJobFields } from './api.models';
+import {
+  EngravingRequest,
+  HeaderRequest,
+  Job,
+  JobFilePart,
+  JobStatus,
+  Part,
+  SubmitJobFields,
+} from './api.models';
 import { JobFiles, jobFiles } from './job-files';
 
 /** Taille maximale acceptée par l'API (multipart 40 Mo). */
@@ -101,7 +109,7 @@ export class JobsService {
   }
 
   /**
-   * Remplace la lecture d'Audiveris par le MusicXML corrigé dans MuseScore, avant la publication :
+   * Remplace la lecture d'Audiveris par le MusicXML corrigé dans MuseScore :
    * le dépôt repasse en cours, le temps du contrôle et de la gravure.
    */
   correct(id: string, file: File): Promise<Job> {
@@ -112,7 +120,12 @@ export class JobsService {
     );
   }
 
-  /** Regrave la partie avec ces réglages, avant sa publication : le dépôt repasse en cours. */
+  /** Corrige l'en-tête de la partie, qui est regravée : le dépôt repasse en cours. */
+  correctHeader(id: string, header: HeaderRequest): Promise<Job> {
+    return firstValueFrom(this.http.put<Job>(`/api/jobs/${encodeURIComponent(id)}/header`, header));
+  }
+
+  /** Regrave la partie avec ces réglages : le dépôt repasse en cours. */
   engrave(id: string, request: EngravingRequest): Promise<Job> {
     return firstValueFrom(
       this.http.post<Job>(`/api/jobs/${encodeURIComponent(id)}/engraving`, request),

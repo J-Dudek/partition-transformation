@@ -6,8 +6,8 @@ import { CatalogueService } from '../core/catalogue.service';
 import { ACCEPTED_FILES, JobsService, uploadProblem } from '../core/jobs.service';
 import { errorMessage, fieldErrors } from '../core/problem';
 import { PublicJobsService, TRIAL_RETENTION } from '../core/public-jobs.service';
+import { InstrumentPicker } from '../shared/instrument-picker';
 
-const PUPITRES = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 const OCTAVES = [
   { value: -1, label: 'Plus grave' },
   { value: 0, label: 'Telle quelle' },
@@ -20,7 +20,7 @@ const OCTAVES = [
  */
 @Component({
   selector: 'app-submit-page',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, InstrumentPicker, RouterLink],
   template: `
     <section class="j6n-container narrow j6n-stack j6n-gap-5">
       @if (!trial()) {
@@ -119,41 +119,13 @@ const OCTAVES = [
 
         <fieldset class="form-section j6n-stack j6n-gap-4">
           <legend>Partie</legend>
-          <div class="two-cols">
-            <div class="j6n-field">
-              <label class="j6n-label" for="instrument">Instrument de la partition</label>
-              <select
-                id="instrument"
-                name="instrument"
-                class="j6n-select"
-                [ngModel]="instrument()"
-                (ngModelChange)="instrument.set($event)"
-              >
-                <option value="">Lu sur la partition</option>
-                @for (item of instruments(); track item.key) {
-                  <option [value]="item.key">{{ item.name }}</option>
-                }
-              </select>
-            </div>
-            <div class="j6n-field">
-              <label class="j6n-label" for="pupitre">Pupitre</label>
-              <select
-                id="pupitre"
-                name="pupitre"
-                class="j6n-select"
-                aria-describedby="pupitre-hint"
-                [(ngModel)]="pupitre"
-              >
-                <option [ngValue]="null">Aucun</option>
-                @for (value of pupitres; track value) {
-                  <option [ngValue]="value">{{ value === 1 ? '1re' : value + 'e' }}</option>
-                }
-              </select>
-              <p class="j6n-hint" id="pupitre-hint">
-                Pour un fichier découpé en plusieurs parties, il est lu sur chacune.
-              </p>
-            </div>
-          </div>
+          <app-instrument-picker
+            label="Instrument de la partition"
+            emptyLabel="Lu sur la partition"
+            hint="Pour un fichier découpé en plusieurs parties, il est lu sur chacune."
+            [(instrument)]="instrument"
+            [(pupitre)]="pupitre"
+          />
         </fieldset>
 
         <div class="j6n-accordion">
@@ -217,13 +189,6 @@ const OCTAVES = [
       </form>
     </section>
   `,
-  styles: `
-    .two-cols {
-      display: grid;
-      gap: var(--j6n-space-4, 1rem);
-      grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
-    }
-  `,
 })
 export class SubmitPage implements OnInit {
   /** Essai sans compte (donnée de la route) : suivi par un lien secret, hors catalogue. */
@@ -236,7 +201,6 @@ export class SubmitPage implements OnInit {
 
   protected readonly retention = TRIAL_RETENTION;
   protected readonly accepted = ACCEPTED_FILES;
-  protected readonly pupitres = PUPITRES;
   protected readonly octaves = OCTAVES;
 
   protected readonly file = signal<File | null>(null);

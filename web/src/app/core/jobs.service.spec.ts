@@ -150,6 +150,22 @@ describe('JobsService', () => {
     expect((await pending).reengraving).toBe(true);
   });
 
+  it('envoie l’en-tête corrigé de la partie', async () => {
+    const header = {
+      title: 'Marche',
+      composer: null,
+      arranger: null,
+      instrument: 'cor-fa',
+      pupitre: 1,
+    };
+    const pending = service.correctHeader('job-1', header);
+    const request = http.expectOne('/api/jobs/job-1/header');
+    expect(request.request.method).toBe('PUT');
+    expect(request.request.body).toEqual(header);
+    request.flush(job({ status: 'PENDING', reengraving: true, kind: 'ENGRAVE' }));
+    expect((await pending).reengraving).toBe(true);
+  });
+
   it('envoie le MusicXML corrigé de la partie', async () => {
     const file = new File(['<score-partwise/>'], 'partie.musicxml');
     const pending = service.correct('job-1', file);

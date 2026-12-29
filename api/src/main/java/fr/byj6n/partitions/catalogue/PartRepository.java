@@ -2,6 +2,7 @@ package fr.byj6n.partitions.catalogue;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -21,6 +22,8 @@ interface PartRepository extends JpaRepository<Part, UUID> {
     List<Publication> findPublications(Collection<UUID> jobIds);
 
     boolean existsByJobId(UUID jobId);
+
+    Optional<Part> findByJobId(UUID jobId);
 
     /** Avec leur traitement, dont le résultat donne le nombre de pages. */
     @EntityGraph(attributePaths = "job")

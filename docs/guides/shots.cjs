@@ -161,6 +161,7 @@ const SCENES = {
     await saveElement(page, '.job-details', 'm12-relecture-actions', 16, [
       ['.actions button', 'Publier'],
       ['.actions button', 'Ajuster'],
+      ['.actions button', 'Corriger l’en-tête'],
       ['.actions button', 'Corriger les notes'],
       ['.actions .download'],
       ['.actions a', 'Télécharger le MusicXML'],

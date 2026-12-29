@@ -33,6 +33,13 @@ class Piece extends AssignedIdEntity {
         this.createdAt = createdAt;
     }
 
+    /** Titre et auteurs corrigés par un musicien. */
+    void describe(String title, @Nullable String composer, @Nullable String arranger) {
+        this.title = title;
+        this.composer = composer;
+        this.arranger = arranger;
+    }
+
     String getTitle() {
         return title;
     }

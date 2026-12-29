@@ -56,6 +56,7 @@ par champ pour les saisies invalides.
 | GET     | `/api/jobs/{id}/pdf`, `…/musicxml` |         | résultat avant publication (voir ci-dessous) |
 | GET     | `/api/jobs/{id}/original/{page}`   |         | page de l'original (JPEG, de 1 à `result.originalPages`), à comparer avec la gravure ; `result.measures` y cadre chaque mesure (fractions de la page) |
 | DELETE  | `/api/jobs/{id}`                   |         | supprime un dépôt et ses fichiers (409 en traitement ou publié) |
+| PUT     | `/api/jobs/{id}/header`            |         | corrige l'en-tête et regrave (202, voir ci-dessous) |
 | POST    | `/api/jobs/{id}/engraving`         |         | regrave avec d'autres réglages (202, voir ci-dessous) |
 | POST    | `/api/jobs/{id}/musicxml`          |         | remplace la lecture par un MusicXML corrigé (multipart `file`, 202, voir ci-dessous) |
 | POST    | `/api/jobs/{id}/publication`       |         | publie la partie au catalogue                |
@@ -79,7 +80,8 @@ par champ pour les saisies invalides.
 Chaque partie est gravée en A5 vertical et en A5 horizontal : `…/pdf?orientation=portrait`
 (par défaut) ou `?orientation=landscape`, servis sous « Titre - Partie (vertical).pdf » ou
 « (horizontal) ». Une partie publiée donne son nombre de pages dans chaque sens (`pageCounts`),
-lu dans le dernier résultat de son traitement : il suit une correction faite après la publication.
+lu dans le dernier résultat de son traitement : il suit une correction faite après la publication ;
+`jobId` mène à son dépôt, pour le membre qui l'a déposée et les administrateurs.
 
 Les requêtes qui modifient quelque chose portent le jeton CSRF : cookie `XSRF-TOKEN`, renvoyé
 dans l'en-tête `X-XSRF-TOKEN`, ce que fait Angular de lui-même.
@@ -100,7 +102,7 @@ changent pas, et le fichier du volume non plus.
 
 ### Regravure
 
-Avant publication, le musicien règle la mise en page de chaque sens de page :
+Le musicien règle la mise en page de chaque sens de page :
 `{"portrait": {"staffHeightMm": 7.2, "systemSpacing": null, "measuresPerSystem": 4},
 "landscape": {"singlePage": true}}` ; un réglage `null` ou absent reste automatique. `singlePage`
 met tout sur une page (taille et espacements calculés, autres réglages ignorés) ; une partie qui
@@ -109,8 +111,19 @@ n'y tient pas garde la gravure automatique, sur plusieurs pages. Les bornes vien
 dans sa réponse) et le worker ne refait que la gravure et les PDF, en quelques secondes, avant
 les autres traitements ; `result` décrit la gravure précédente jusque-là. Si la regravure
 échoue, le job redevient `SUCCEEDED` avec l'ancienne gravure et `errorMessage`. Refusé (409)
-tant que la partition n'est pas prête et une fois la partie publiée. La date de fin, donc
+tant que la partition n'est pas prête. Une partie publiée se regrave aussi : le catalogue sert les
+fichiers du job, regravés sur place, et garde les précédents jusqu'à la fin. La date de fin, donc
 l'expiration d'un essai, ne change pas.
+
+### Correction de l'en-tête
+
+`PUT /api/jobs/{id}/header` reçoit `{"title", "composer", "arranger", "instrument", "pupitre"}`, le
+titre seul étant obligatoire ; un auteur absent disparaît de l'en-tête. L'API écrit l'en-tête dans
+`result.metadata`, que lit le worker, et demande une regravure avec les derniers réglages. Une partie
+publiée suit au catalogue dans la même transaction (`PieceRegistry`) : elle rejoint le morceau que
+désignent son titre et son compositeur, ou renomme le sien si elle y est seule ; un morceau vidé
+disparaît. Si la regravure échoue, le nouvel en-tête reste acquis et les PDF gardent l'ancien jusqu'à
+la prochaine.
 
 ### Correction par un MusicXML
 

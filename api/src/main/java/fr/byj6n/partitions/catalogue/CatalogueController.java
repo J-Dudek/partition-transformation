@@ -48,8 +48,8 @@ class CatalogueController {
     }
 
     @GetMapping(ApiPaths.PIECES + "/{id}")
-    PieceDto piece(@PathVariable UUID id) {
-        return catalogue.piece(id);
+    PieceDto piece(@CurrentMember MemberIdentity me, @PathVariable UUID id) {
+        return catalogue.piece(me, id);
     }
 
     /** PDF de la partie dans le sens choisi par le musicien (vertical par défaut). */

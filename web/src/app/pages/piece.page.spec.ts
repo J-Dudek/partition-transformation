@@ -95,6 +95,17 @@ describe('PiecePage', () => {
     );
   });
 
+  it('mène au dépôt d’une partie pour ceux qui peuvent la modifier', async () => {
+    catalogue.piece.mockResolvedValue(
+      piece({ parts: [part({ jobId: 'job-1' }), part({ id: 'part-2', pupitre: 3 })] }),
+    );
+    const element = await open();
+    const links = [...element.querySelectorAll('a')].filter(
+      (link) => link.textContent?.trim() === 'Modifier',
+    );
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/depots/job-1']);
+  });
+
   it('accorde le nombre de pages de chaque sens', async () => {
     catalogue.piece.mockResolvedValue(
       piece({ parts: [part({ pageCounts: { portrait: 2, landscape: 1 } })] }),

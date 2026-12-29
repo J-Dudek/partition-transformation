@@ -405,7 +405,7 @@ function musicianBody() {
     `);
 
   const s6 = section(6, 'Ajuster la mise en page',
-    'La mise en page automatique occupe au mieux la page A5. Pour un cas particulier, on peut la régler soi-même avant de publier.',
+    'La mise en page automatique occupe au mieux la page A5. Pour un cas particulier, on peut la régler soi-même, avant comme après la publication.',
     `
     ${fig('m17-mise-en-page', 'Ajuster la mise en page, avec l’aperçu de la page A5.', {
       crop: [500, 1490],
@@ -419,7 +419,7 @@ function musicianBody() {
         '<span class="ui">Regraver les PDF</span> : le serveur refait les deux PDF ; <span class="ui">Annuler</span> garde les précédents.',
       ],
     })}
-    ${tip('Bon à savoir', "<p>La mise en page se règle tant que la partie n'est pas publiée. Une fois publiée, on peut toujours en corriger les notes.</p>")}
+    ${tip('Bon à savoir', "<p>Une partie déjà publiée se règle de la même façon : le catalogue garde les PDF précédents jusqu'à ce que les nouveaux soient gravés.</p>")}
     `);
 
   const s7 = section(7, 'Publier au catalogue',
@@ -431,13 +431,14 @@ function musicianBody() {
       legend: [
         '<span class="ui">Publier au catalogue</span> : la partie rejoint son morceau dans le catalogue.',
         '<span class="ui">Ajuster la mise en page</span> (voir 06).',
+        '<span class="ui">Corriger l’en-tête</span> : titre, auteurs, instrument et pupitre.',
         '<span class="ui">Corriger les notes</span> (voir 05).',
         'Télécharger ou partager le PDF vertical ou horizontal, sans attendre la publication.',
         'Télécharger le MusicXML, pour MuseScore.',
         '<span class="ui">Remplacer par un MusicXML corrigé</span> dans MuseScore.',
       ],
     })}
-    <p>Une partie publiée peut encore être corrigée : la nouvelle version remplace l'ancienne au catalogue dès qu'elle est gravée. Pour <strong>retirer</strong> une partie du catalogue, demandez à un administrateur.</p>
+    <p>Une partie publiée peut encore être corrigée, en-tête, notes ou mise en page : au catalogue, <span class="ui">Modifier</span> ouvre la page de vos parties. La nouvelle version remplace l'ancienne dès qu'elle est gravée ; avec un autre titre, la partie rejoint le morceau de ce titre. Pour <strong>retirer</strong> une partie du catalogue, demandez à un administrateur.</p>
     `);
 
   const s8 = section(8, 'Un fichier avec plusieurs parties',
@@ -566,13 +567,13 @@ function adminBody() {
       <li>Les fichiers restent sur le serveur, et le dépôt d'origine aussi : son auteur peut le corriger, le publier à nouveau ou le supprimer.</li>
       <li>Un musicien ne peut pas supprimer un dépôt publié : il vous demandera d'abord de retirer la partie.</li>
     </ul>
-    ${tip('Une erreur de notes ne demande pas de retrait', '<p>Une partie publiée se corrige directement (notes ou MusicXML) : la nouvelle version remplace l’ancienne au catalogue dès qu’elle est gravée.</p>')}
+    ${tip('Une erreur ne demande pas de retrait', '<p>Une partie publiée se corrige directement (en-tête, notes, mise en page ou MusicXML) : la nouvelle version remplace l’ancienne au catalogue dès qu’elle est gravée.</p>')}
     `);
 
   const s4 = section(4, 'Aider un musicien sur son dépôt',
     'Un administrateur peut ouvrir le dépôt de n’importe quel membre, et y faire tout ce que son auteur peut faire.',
     `
-    <p>Demandez au musicien le lien de la page de son dépôt (l'adresse affichée par le navigateur). Vous y avez les mêmes actions que lui : comparer avec l'original, corriger les notes, ajuster la mise en page, publier au catalogue, supprimer. Le <em>Guide du musicien</em> les décrit en détail (chapitres 04 à 08).</p>
+    <p>Pour une partie publiée, <span class="ui">Modifier</span>, sur la page du morceau, ouvre son dépôt. Sinon, demandez au musicien le lien de la page de son dépôt (l'adresse affichée par le navigateur). Vous y avez les mêmes actions que lui : comparer avec l'original, corriger l'en-tête et les notes, ajuster la mise en page, publier au catalogue, supprimer. Le <em>Guide du musicien</em> les décrit en détail (chapitres 04 à 08).</p>
     `);
 
   const s5 = section(5, 'Bon à savoir',
