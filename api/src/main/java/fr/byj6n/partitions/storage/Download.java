@@ -26,13 +26,15 @@ public record Download(Resource content, MediaType mediaType, String filename) {
     private static final String FORBIDDEN_IN_FILENAMES = "[\\\\/:*?\"<>|\\p{Cntrl}]";
     private static final MediaType ZIP = MediaType.parseMediaType("application/zip");
 
-    public static Download of(Resource content, FileKind kind, String title, String partLabel) {
-        return named(content, kind.mediaType(), title, partLabel, kind.qualifier() + "." + kind.extension());
+    /** Fichier produit pour une partie ; le MusicXML reçoit l'en-tête que portent déjà les PDF. */
+    public static Download of(Resource content, FileKind kind, PartHeader header) {
+        Resource described = kind == FileKind.MUSICXML ? MusicXmlHeader.write(content, header) : content;
+        return named(described, kind.mediaType(), header, kind.qualifier() + "." + kind.extension());
     }
 
     /** Page de l'original d'où vient la partie, à comparer avec la gravure. */
-    public static Download originalPage(Resource content, int page, String title, String partLabel) {
-        return named(content, MediaType.IMAGE_JPEG, title, partLabel, " (original " + page + ").jpg");
+    public static Download originalPage(Resource content, int page, PartHeader header) {
+        return named(content, MediaType.IMAGE_JPEG, header, " (original " + page + ").jpg");
     }
 
     /**
@@ -56,9 +58,20 @@ public record Download(Resource content, MediaType mediaType, String filename) {
         return new Download(new ByteArrayResource(bytes.toByteArray()), ZIP, safe(title) + ".zip");
     }
 
-    private static Download named(
-            Resource content, MediaType mediaType, String title, String partLabel, String suffix) {
-        return new Download(content, mediaType, safe(title + " - " + partLabel) + suffix);
+    /** @param title titre du signet qui mène à ce PDF */
+    public record Chapter(String title, Resource pdf) {}
+
+    /**
+     * Ces PDF mis bout à bout en un seul, nommé comme la partie d'un musicien : « Concert - Cor Fa 1
+     * (vertical).pdf ».
+     */
+    public static Download booklet(List<Chapter> chapters, FileKind kind, String title, String partLabel) {
+        Resource merged = new ByteArrayResource(PdfBooklet.merge(chapters, title));
+        return of(merged, kind, new PartHeader(title, null, null, partLabel));
+    }
+
+    private static Download named(Resource content, MediaType mediaType, PartHeader header, String suffix) {
+        return new Download(content, mediaType, safe(header.title() + " - " + header.partLabel()) + suffix);
     }
 
     private static String safe(String name) {

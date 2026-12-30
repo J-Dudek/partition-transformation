@@ -19,14 +19,14 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Regravure : une partie reconnue est remise en page avec les réglages du musicien (taille de la
- * musique, espacement, mesures par ligne), sans nouvelle reconnaissance, avant sa publication.
+ * musique, espacement, mesures par ligne), sans nouvelle reconnaissance, publiée ou non.
  */
 class JobEngravingTest extends ApiTest {
 
     private static final String VISITOR = "203.0.113.7";
     private static final String SETTINGS = """
             {"portrait": {"staffHeightMm": 7.2, "systemSpacing": null, "measuresPerSystem": 4},
-             "landscape": {}}
+             "landscape": {"singlePage": true}}
             """;
 
     @Autowired
@@ -62,8 +62,8 @@ class JobEngravingTest extends ApiTest {
         assertThat(row).containsEntry("kind", "ENGRAVE").containsEntry("attempts", 0);
         assertThat(row.get("finished_at")).isEqualTo(finished);
         assertThat(json.readTree((String) row.get("layout"))).isEqualTo(json.readTree("""
-                {"portrait": {"staff_height_mm": 7.2, "system_spacing": null, "measures_per_system": 4},
-                 "landscape": {"staff_height_mm": null, "system_spacing": null, "measures_per_system": null}}
+                {"portrait": {"staff_height_mm": 7.2, "system_spacing": null, "measures_per_system": 4, "single_page": false},
+                 "landscape": {"staff_height_mm": null, "system_spacing": null, "measures_per_system": null, "single_page": true}}
                 """));
     }
 
@@ -123,17 +123,18 @@ class JobEngravingTest extends ApiTest {
     }
 
     @Test
-    void une_partie_publiee_ne_se_regrave_plus() {
+    void une_partie_publiee_se_regrave_et_reste_au_catalogue() {
         UUID id = submitted(lea, Map.of());
         fixtures.succeed(id);
-        assertThat(publish(lea, id)).hasStatus(HttpStatus.CREATED);
+        String part = read(publish(lea, id), "$.id");
 
-        assertThat(engrave(lea, id, SETTINGS))
-                .hasStatus(HttpStatus.CONFLICT)
-                .bodyJson()
-                .extractingPath("$.detail")
-                .isEqualTo(JobService.PUBLISHED);
-        assertThat(queue(id)).containsEntry("kind", "PROCESS");
+        MvcTestResult engraving = engrave(lea, id, SETTINGS);
+
+        assertThat(engraving).hasStatus(HttpStatus.ACCEPTED);
+        assertThat(engraving).bodyJson().extractingPath("$.partId").isEqualTo(part);
+        assertThat(queue(id)).containsEntry("kind", "ENGRAVE");
+        assertThat(mvc.get().uri(ApiPaths.PARTS + "/" + part + "/pdf").cookie(lea))
+                .hasStatusOk();
     }
 
     @Test

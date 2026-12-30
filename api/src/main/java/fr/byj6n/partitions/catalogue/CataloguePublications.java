@@ -1,5 +1,6 @@
 package fr.byj6n.partitions.catalogue;
 
+import fr.byj6n.partitions.job.JobResult;
 import fr.byj6n.partitions.job.Publications;
 import java.util.Collection;
 import java.util.Map;
@@ -11,9 +12,11 @@ import org.springframework.stereotype.Component;
 class CataloguePublications implements Publications {
 
     private final PartRepository parts;
+    private final PieceRegistry registry;
 
-    CataloguePublications(PartRepository parts) {
+    CataloguePublications(PartRepository parts, PieceRegistry registry) {
         this.parts = parts;
+        this.registry = registry;
     }
 
     @Override
@@ -24,5 +27,10 @@ class CataloguePublications implements Publications {
         return parts.findPublications(jobIds).stream()
                 .collect(Collectors.toUnmodifiableMap(
                         PartRepository.Publication::getJobId, PartRepository.Publication::getPartId));
+    }
+
+    @Override
+    public void headerCorrected(UUID jobId, JobResult.Metadata header, UUID author) {
+        parts.findByJobId(jobId).ifPresent(part -> registry.follow(part, header, author));
     }
 }

@@ -300,8 +300,23 @@ function musicianBody() {
         '<span class="ui">Aperçu</span> : voir les notes et les écouter.',
       ],
     })}
+    <p><strong>Vos parties d'abord.</strong> Touchez votre nom, en haut de la page, pour indiquer votre instrument et votre voix : ils passent en tête de chaque morceau. En haut du morceau, <span class="ui">Toutes les parties (ZIP)</span> télécharge tous ses PDF d'un coup ; à côté d'un instrument, <span class="ui">Toutes les voix (ZIP)</span> ne prend que les siens.</p>
     <p><span class="ui">Aperçu</span> affiche la partie dans la page. <span class="ui">Écouter</span> la joue au tempo écrit, ou plus lentement avec <span class="ui">Lent</span> : la mesure jouée est surlignée. Touchez une mesure pour l'écouter à partir d'elle, ou indiquez son numéro dans <span class="ui">depuis la mesure</span>.</p>
     ${fig('m06-morceau-apercu', 'Aperçu d’une voix, avec l’écoute.')}
+    <h3>Un concert : toutes vos parties en un seul PDF</h3>
+    ${fig('m21-programme', 'Un programme de concert, pour une clarinette.', {
+      crop: [0, 820],
+      legend: [
+        'Votre instrument et votre voix, repris de votre profil. Sans partie pour votre voix, la plus proche est choisie.',
+        'Télécharger ou partager <strong>un seul PDF</strong> avec toutes vos parties, dans l’ordre du concert ; ses signets mènent à chaque morceau.',
+        'Les morceaux dans l’ordre, avec la partie que vous jouez.',
+        '<span class="ui">Modifier</span> le programme, si vous l’avez créé.',
+      ],
+    })}
+    <p>La page <span class="ui">Programmes</span> liste les concerts. <span class="ui">Nouveau programme</span> en prépare un : un nom, une date, des morceaux du catalogue, puis les flèches pour les mettre dans l'ordre.</p>
+    <h3>Jouer sans réseau</h3>
+    <p><span class="ui">Garder hors ligne</span>, à côté d'une partie ou sous le PDF d'un programme, en garde une copie sur votre téléphone. Sans réseau, le site s'ouvre directement sur ces partitions ; avec du réseau, elles sont dans le menu <span class="ui">Hors ligne</span>, qui les met à jour. Se déconnecter les efface de l'appareil.</p>
+    ${tip('Sur iPhone et iPad', "<p>Ajoutez d'abord le site à l'écran d'accueil (<em>Partager › Sur l'écran d'accueil</em>), puis gardez vos partitions depuis son icône : Safari efface sinon les copies après quelques jours.</p>")}
     ${phone('m07-telephone-morceau', 'Le même morceau sur un téléphone.', `
       <h3 style="margin-top:0">Sur le téléphone</h3>
       <p>Le site s'utilise aussi bien sur un téléphone. Les boutons PDF ouvrent le fichier dans la visionneuse du téléphone, d'où on peut l'imprimer ou l'enregistrer.</p>
@@ -405,12 +420,13 @@ function musicianBody() {
     `);
 
   const s6 = section(6, 'Ajuster la mise en page',
-    'La mise en page automatique occupe au mieux la page A5. Pour un cas particulier, on peut la régler soi-même avant de publier.',
+    'La mise en page automatique occupe au mieux la page A5. Pour un cas particulier, on peut la régler soi-même, avant comme après la publication.',
     `
     ${fig('m17-mise-en-page', 'Ajuster la mise en page, avec l’aperçu de la page A5.', {
       crop: [500, 1490],
       legend: [
         '<strong>Le sens de la page</strong> : A5 vertical et A5 horizontal se règlent chacun à part.',
+        '<strong>Tout sur une seule page</strong> : la taille et les espacements sont calculés pour la page la plus lisible possible ; les autres réglages disparaissent.',
         '<strong>Taille de la musique</strong>. En automatique, la plus grande qui tient sans page de plus.',
         '<strong>Espace entre les lignes</strong> de musique.',
         '<strong>Mesures par ligne</strong> : automatique, ou un nombre fixe.',
@@ -418,7 +434,7 @@ function musicianBody() {
         '<span class="ui">Regraver les PDF</span> : le serveur refait les deux PDF ; <span class="ui">Annuler</span> garde les précédents.',
       ],
     })}
-    ${tip('Bon à savoir', "<p>La mise en page se règle tant que la partie n'est pas publiée. Une fois publiée, on peut toujours en corriger les notes.</p>")}
+    ${tip('Bon à savoir', "<p>Une partie déjà publiée se règle de la même façon : le catalogue garde les PDF précédents jusqu'à ce que les nouveaux soient gravés.</p>")}
     `);
 
   const s7 = section(7, 'Publier au catalogue',
@@ -430,13 +446,14 @@ function musicianBody() {
       legend: [
         '<span class="ui">Publier au catalogue</span> : la partie rejoint son morceau dans le catalogue.',
         '<span class="ui">Ajuster la mise en page</span> (voir 06).',
+        '<span class="ui">Corriger l’en-tête</span> : titre, auteurs, instrument et pupitre.',
         '<span class="ui">Corriger les notes</span> (voir 05).',
         'Télécharger ou partager le PDF vertical ou horizontal, sans attendre la publication.',
         'Télécharger le MusicXML, pour MuseScore.',
         '<span class="ui">Remplacer par un MusicXML corrigé</span> dans MuseScore.',
       ],
     })}
-    <p>Une partie publiée peut encore être corrigée : la nouvelle version remplace l'ancienne au catalogue dès qu'elle est gravée. Pour <strong>retirer</strong> une partie du catalogue, demandez à un administrateur.</p>
+    <p>Une partie publiée peut encore être corrigée, en-tête, notes ou mise en page : au catalogue, <span class="ui">Modifier</span> ouvre la page de vos parties. La nouvelle version remplace l'ancienne dès qu'elle est gravée ; avec un autre titre, la partie rejoint le morceau de ce titre. Pour <strong>retirer</strong> une partie du catalogue, demandez à un administrateur.</p>
     `);
 
   const s8 = section(8, 'Un fichier avec plusieurs parties',
@@ -496,6 +513,8 @@ function adminBody() {
       <tr><td>Consulter le catalogue, télécharger et partager les PDF</td>${yes}${yes}</tr>
       <tr><td>Déposer, relire, corriger et publier ses dépôts</td>${yes}${yes}</tr>
       <tr><td>Ouvrir le dépôt d'un autre membre pour l'aider : corriger, publier, supprimer</td>${no}${yes}</tr>
+      <tr><td>Créer un programme de concert, modifier les siens</td>${yes}${yes}</tr>
+      <tr><td>Modifier ou supprimer le programme d'un autre membre</td>${no}${yes}</tr>
       <tr><td>Retirer une partie du catalogue</td>${no}${yes}</tr>
       <tr><td>Inviter un musicien ou un administrateur, retirer une invitation</td>${no}${yes}</tr>
       <tr><td>Changer le rôle d'un membre, couper son accès ou supprimer son compte</td>${no}${yes}</tr>
@@ -542,7 +561,7 @@ function adminBody() {
     <p>Le bouton <span class="ui">Supprimer</span>, au bout de la ligne d'un membre, demande une confirmation : <span class="ui">Supprimer le compte</span> ou <span class="ui">Annuler</span>. Le compte disparaît aussitôt et la personne reçoit un courriel qui l'en prévient, en vous nommant.</p>
     ${fig('a06-supprimer', 'Suppression du compte d’Inès, en attente de confirmation.', { legend: ['Confirmer la suppression, ou annuler.'] })}
     <ul class="steps">
-      <li>Rien ne quitte le catalogue : ses dépôts, ses parties publiées et ses invitations en attente passent à votre nom.</li>
+      <li>Rien ne quitte le catalogue : ses dépôts, ses parties publiées, ses programmes et ses invitations en attente passent à votre nom.</li>
       <li>Vous ne pouvez pas supprimer votre propre compte.</li>
       <li>Une personne supprimée peut être invitée de nouveau : elle repart d'un compte neuf.</li>
     </ul>
@@ -565,13 +584,13 @@ function adminBody() {
       <li>Les fichiers restent sur le serveur, et le dépôt d'origine aussi : son auteur peut le corriger, le publier à nouveau ou le supprimer.</li>
       <li>Un musicien ne peut pas supprimer un dépôt publié : il vous demandera d'abord de retirer la partie.</li>
     </ul>
-    ${tip('Une erreur de notes ne demande pas de retrait', '<p>Une partie publiée se corrige directement (notes ou MusicXML) : la nouvelle version remplace l’ancienne au catalogue dès qu’elle est gravée.</p>')}
+    ${tip('Une erreur ne demande pas de retrait', '<p>Une partie publiée se corrige directement (en-tête, notes, mise en page ou MusicXML) : la nouvelle version remplace l’ancienne au catalogue dès qu’elle est gravée.</p>')}
     `);
 
   const s4 = section(4, 'Aider un musicien sur son dépôt',
     'Un administrateur peut ouvrir le dépôt de n’importe quel membre, et y faire tout ce que son auteur peut faire.',
     `
-    <p>Demandez au musicien le lien de la page de son dépôt (l'adresse affichée par le navigateur). Vous y avez les mêmes actions que lui : comparer avec l'original, corriger les notes, ajuster la mise en page, publier au catalogue, supprimer. Le <em>Guide du musicien</em> les décrit en détail (chapitres 04 à 08).</p>
+    <p>Pour une partie publiée, <span class="ui">Modifier</span>, sur la page du morceau, ouvre son dépôt. Sinon, demandez au musicien le lien de la page de son dépôt (l'adresse affichée par le navigateur). Vous y avez les mêmes actions que lui : comparer avec l'original, corriger l'en-tête et les notes, ajuster la mise en page, publier au catalogue, supprimer. Le <em>Guide du musicien</em> les décrit en détail (chapitres 04 à 08).</p>
     `);
 
   const s5 = section(5, 'Bon à savoir',

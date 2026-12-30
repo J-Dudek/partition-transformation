@@ -67,6 +67,7 @@ def test_la_configuration_est_immuable() -> None:
         {"min_staff_height_mm": 8.0, "max_staff_height_mm": 7.0},
         {"raster_dpi": 50},
         {"max_pages": 0},
+        {"max_musicxml_bytes": 0},
         {"omr_min_interline_px": 30, "omr_target_interline_px": 20},
         {"header_height_mm": -1.0},
         {"manual_min_staff_height_mm": 0.0},

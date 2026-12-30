@@ -1,5 +1,6 @@
 import dataclasses
 import re
+from itertools import pairwise
 from xml.etree import ElementTree
 
 import pytest
@@ -314,3 +315,89 @@ def test_la_source_gravee_masque_les_noms_de_partie() -> None:
     assert names
     assert all(name.get("print-object") == "no" for name in names)
     assert source.find("part-list/score-part/part-abbreviation") is None
+
+
+# --- Tout sur une seule page -----------------------------------------------------------------
+
+
+class SpacingEngraver(FakeEngraver):
+    """Graveur simulé dont la plus grande taille sur une page dépend de l'espacement chargé."""
+
+    def __init__(self, largest: dict[int, float]) -> None:
+        super().__init__(threshold=0)
+        self.largest = largest  # par rang d'espacement, du plus aéré au plus serré
+
+    def load(self, musicxml: str, options: VerovioOptions) -> None:
+        super().load(musicxml, options)
+        spacings = [spacing.verovio_options() for spacing in PipelineConfig().single_page_spacings]
+        rank = next(i for i, wanted in enumerate(spacings) if wanted.items() <= options.items())
+        self.threshold = self.largest.get(rank, 0)
+
+
+SINGLE_PAGE = LayoutSettings(single_page=True)
+DENSE = (("C5", 0.25), ("E5", 0.25), ("G5", 0.25), ("E5", 0.25)) * 4
+
+
+@pytest.mark.parametrize("orientation", list(Orientation))
+def test_une_partie_de_deux_pages_tient_sur_une_seule(
+    config: PipelineConfig, orientation: Orientation
+) -> None:
+    oriented = config.oriented(orientation)
+    xml = build_score_xml(measures=40, pattern=DENSE)
+    assert layout(xml, config=oriented).page_count == 2
+    result = layout(xml, config=oriented, settings=SINGLE_PAGE)
+    assert result.page_count == 1
+    assert result.staff_height_mm >= config.single_page_min_staff_height_mm
+    # une portée par mesure : celles d'une même ligne sont à la même hauteur
+    staves = sorted(set(staff_lines_mm(result.pages[0], oriented.page.width_mm)))
+    assert staves[-1][1] <= oriented.page.height_mm - config.margins.bottom_mm + 0.05
+    assert all(after[0] > before[1] for before, after in pairwise(staves))
+
+
+def test_une_seule_page_agrandit_la_musique_en_serrant_les_notes(config: PipelineConfig) -> None:
+    xml = build_score_xml(measures=30, pattern=DENSE)
+    airy = dataclasses.replace(config, single_page_spacings=config.single_page_spacings[:1])
+    assert (
+        layout(xml, config=config, settings=SINGLE_PAGE).staff_height_mm
+        > layout(xml, config=airy, settings=SINGLE_PAGE).staff_height_mm
+    )
+
+
+def test_une_partie_courte_garde_l_espacement_ordinaire(
+    short_part_xml: str, config: PipelineConfig
+) -> None:
+    ordinary = layout(short_part_xml, config=config)
+    single = layout(short_part_xml, config=config, settings=SINGLE_PAGE)
+    assert single.unit == ordinary.unit
+    width = config.page.width_mm
+    assert [staff_lines_mm(page, width) for page in single.pages] == [
+        staff_lines_mm(page, width) for page in ordinary.pages
+    ]
+
+
+def test_a_taille_presque_egale_l_espacement_le_plus_aere_est_retenu(
+    config: PipelineConfig,
+) -> None:
+    tightest = len(config.single_page_spacings) - 1
+    engraver = SpacingEngraver({0: 6.0, 1: 7.9, 2: 7.95, tightest: 8.0})
+    result = layout("<score/>", config=config, engraver=engraver, settings=SINGLE_PAGE)
+    assert engraver.options["spacingLinear"] == config.single_page_spacings[1].linear
+    assert engraver.options["spacingSystem"] == config.single_page_spacings[1].system
+    assert 7.9 - config.layout_precision_mm / STAFF_MM_PER_UNIT <= result.unit < 7.9
+
+
+def test_une_seule_page_calcule_aussi_les_autres_reglages(config: PipelineConfig) -> None:
+    settings = LayoutSettings(9.0, 20, 1, single_page=True)
+    engraver = SpacingEngraver({len(config.single_page_spacings) - 1: 6.0})
+    result = layout("<score/>", config=config, engraver=engraver, settings=settings)
+    assert engraver.options["breaks"] == "auto"
+    assert result.unit < 6.0
+
+
+def test_une_partie_trop_longue_pour_une_page_garde_la_gravure_automatique(
+    config: PipelineConfig,
+) -> None:
+    xml = build_score_xml(measures=200, pattern=DENSE)
+    result = layout(xml, config=config, settings=SINGLE_PAGE)
+    assert result.page_count > 1
+    assert result == layout(xml, config=config)

@@ -49,6 +49,7 @@ par champ pour les saisies invalides.
 | GET     | `/api/invitations/preview?token=`  | public  | adresse de l'invitation                      |
 | POST    | `/api/invitations/accept`          | public  | `{token, displayName}` → compte et session   |
 | GET     | `/api/me`                          |         | membre connecté                              |
+| PUT     | `/api/me/instrument`               |         | `{instrument, pupitre}` : ce que joue le membre |
 | GET     | `/api/instruments`                 | public  | instruments, des aigus aux percussions       |
 | GET     | `/api/engraving`                   | public  | règles de mise en page (bornes, options de Verovio) |
 | POST    | `/api/jobs`                        |         | dépôt multipart (`file` + saisie facultative) |
@@ -56,6 +57,7 @@ par champ pour les saisies invalides.
 | GET     | `/api/jobs/{id}/pdf`, `…/musicxml` |         | résultat avant publication (voir ci-dessous) |
 | GET     | `/api/jobs/{id}/original/{page}`   |         | page de l'original (JPEG, de 1 à `result.originalPages`), à comparer avec la gravure ; `result.measures` y cadre chaque mesure (fractions de la page) |
 | DELETE  | `/api/jobs/{id}`                   |         | supprime un dépôt et ses fichiers (409 en traitement ou publié) |
+| PUT     | `/api/jobs/{id}/header`            |         | corrige l'en-tête et regrave (202, voir ci-dessous) |
 | POST    | `/api/jobs/{id}/engraving`         |         | regrave avec d'autres réglages (202, voir ci-dessous) |
 | POST    | `/api/jobs/{id}/musicxml`          |         | remplace la lecture par un MusicXML corrigé (multipart `file`, 202, voir ci-dessous) |
 | POST    | `/api/jobs/{id}/publication`       |         | publie la partie au catalogue                |
@@ -67,7 +69,12 @@ par champ pour les saisies invalides.
 | GET     | `/api/public/jobs/{token}/pdf`, `…/musicxml`, `…/original/{page}`, `…/file/archive` | public | fichiers de l'essai (`?part=N`), jusqu'à `expiresAt` |
 | POST    | `/api/public/jobs/{token}/engraving` | public | regrave l'essai (202)                       |
 | GET     | `/api/pieces?q=`, `/api/pieces/{id}` |       | morceaux et leurs parties                    |
+| GET     | `/api/pieces/{id}/archive`         |         | PDF du morceau en ZIP (`?instrument=` et `?orientation=` facultatifs) |
 | GET     | `/api/parts/{id}/pdf`, `…/musicxml` |        | fichiers d'une partie publiée                |
+| GET, POST | `/api/programmes`                |         | programmes de concert ; création `{name, date, pieceIds}` (201) |
+| GET     | `/api/programmes/{id}`             |         | morceaux dans l'ordre, avec la partie de chacun pour `?instrument=&pupitre=` |
+| PUT, DELETE | `/api/programmes/{id}`         | auteur, admin | modifie ou supprime le programme       |
+| GET     | `/api/programmes/{id}/pdf`         |         | un seul PDF des parties d'un musicien (`?instrument=&pupitre=&orientation=`) |
 | DELETE  | `/api/parts/{id}`                  | admin   | retire une partie                            |
 | GET     | `/api/members`                     | admin   | membres                                      |
 | PATCH   | `/api/members/{id}`                | admin   | `{role, active}` ; ferme ses sessions        |
@@ -76,10 +83,16 @@ par champ pour les saisies invalides.
 | DELETE  | `/api/invitations/{id}`            | admin   | retire une invitation                        |
 | GET     | `/actuator/health`                 | public  | santé (base de données)                      |
 
+Dans un programme, chaque musicien reçoit la partie de son instrument et de sa voix ou, à défaut, la
+voix la plus proche (`PartChoice`). Le PDF met ces parties bout à bout (PDFBox), avec un signet par
+morceau ; un morceau sans partie pour l'instrument est sauté. Un morceau retiré du catalogue quitte
+les programmes ; s'il en rejoint un autre après une correction d'en-tête, les programmes le suivent.
+
 Chaque partie est gravée en A5 vertical et en A5 horizontal : `…/pdf?orientation=portrait`
 (par défaut) ou `?orientation=landscape`, servis sous « Titre - Partie (vertical).pdf » ou
 « (horizontal) ». Une partie publiée donne son nombre de pages dans chaque sens (`pageCounts`),
-lu dans le dernier résultat de son traitement : il suit une correction faite après la publication.
+lu dans le dernier résultat de son traitement : il suit une correction faite après la publication ;
+`jobId` mène à son dépôt, pour le membre qui l'a déposée et les administrateurs.
 
 Les requêtes qui modifient quelque chose portent le jeton CSRF : cookie `XSRF-TOKEN`, renvoyé
 dans l'en-tête `X-XSRF-TOKEN`, ce que fait Angular de lui-même.
@@ -91,17 +104,37 @@ e-mail à la fin du traitement : l'API cherche les traitements terminés toutes 
 (`app.mail.finished-jobs-every`) et annonce chacun une fois, avec les parties tirées du fichier
 ou le message d'échec.
 
+### MusicXML servi
+
+Le document rangé par le worker garde ce qu'Audiveris a lu. À chaque téléchargement, l'API y écrit
+l'en-tête de la partie (titre, compositeur, arrangeur, nom de la partie ; `MusicXmlHeader`) et retire
+les textes lus en haut de la page : MuseScore l'ouvre sous le même titre que le PDF. Les notes ne
+changent pas, et le fichier du volume non plus.
+
 ### Regravure
 
-Avant publication, le musicien règle la mise en page de chaque sens de page :
+Le musicien règle la mise en page de chaque sens de page :
 `{"portrait": {"staffHeightMm": 7.2, "systemSpacing": null, "measuresPerSystem": 4},
-"landscape": {…}}` ; un réglage `null` ou absent reste automatique. Les bornes viennent de
+"landscape": {"singlePage": true}}` ; un réglage `null` ou absent reste automatique. `singlePage`
+met tout sur une page (taille et espacements calculés, autres réglages ignorés) ; une partie qui
+n'y tient pas garde la gravure automatique, sur plusieurs pages. Les bornes viennent de
 `engraving.json` (400 au-delà). Le job repasse en file (`kind = 'ENGRAVE'`, `reengraving` vrai
 dans sa réponse) et le worker ne refait que la gravure et les PDF, en quelques secondes, avant
 les autres traitements ; `result` décrit la gravure précédente jusque-là. Si la regravure
 échoue, le job redevient `SUCCEEDED` avec l'ancienne gravure et `errorMessage`. Refusé (409)
-tant que la partition n'est pas prête et une fois la partie publiée. La date de fin, donc
+tant que la partition n'est pas prête. Une partie publiée se regrave aussi : le catalogue sert les
+fichiers du job, regravés sur place, et garde les précédents jusqu'à la fin. La date de fin, donc
 l'expiration d'un essai, ne change pas.
+
+### Correction de l'en-tête
+
+`PUT /api/jobs/{id}/header` reçoit `{"title", "composer", "arranger", "instrument", "pupitre"}`, le
+titre seul étant obligatoire ; un auteur absent disparaît de l'en-tête. L'API écrit l'en-tête dans
+`result.metadata`, que lit le worker, et demande une regravure avec les derniers réglages. Une partie
+publiée suit au catalogue dans la même transaction (`PieceRegistry`) : elle rejoint le morceau que
+désignent son titre et son compositeur, ou renomme le sien si elle y est seule ; un morceau vidé
+disparaît. Si la regravure échoue, le nouvel en-tête reste acquis et les PDF gardent l'ancien jusqu'à
+la prochaine.
 
 ### Correction par un MusicXML
 

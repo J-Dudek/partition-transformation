@@ -192,7 +192,7 @@ def test_la_police_musicale_de_verovio_donne_avance_et_trace() -> None:
     assert leipzig.glyphs[" "].outline is None
 
 
-@pytest.mark.parametrize("family", ["Times", "serif", "../Leipzig", ""])
+@pytest.mark.parametrize("family", ["Times", "serif", "Tinos-Regular", "../Leipzig", ""])
 def test_une_police_de_texte_n_est_pas_musicale(family: str) -> None:
     assert verovio_font(family) is None
 

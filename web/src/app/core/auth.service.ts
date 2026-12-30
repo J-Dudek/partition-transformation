@@ -2,6 +2,10 @@ import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http'
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { InvitationPreview, Member } from './api.models';
+import { OfflineService } from './offline.service';
+
+/** Pas de réseau, ou proxy sans l'API derrière lui. */
+const NO_ANSWER = [0, 502, 503, 504];
 
 /**
  * Membre connecté et connexion par lien magique.
@@ -14,19 +18,28 @@ export class AuthService {
   private readonly http = inject(HttpClient);
   private readonly current = signal<Member | null>(null);
 
+  private readonly offline = inject(OfflineService);
+  private readonly silent = signal(false);
+
   readonly member = this.current.asReadonly();
   readonly isLoggedIn = computed(() => this.current() !== null);
   readonly isAdmin = computed(() => this.current()?.role === 'ADMIN');
+
+  /** Le serveur n'a pas répondu : on ne sait pas qui est là. */
+  readonly unreachable = this.silent.asReadonly();
 
   /** Lit la session au démarrage ; une session absente n'est pas une erreur. */
   async restore(): Promise<Member | null> {
     try {
       const member = await firstValueFrom(this.http.get<Member>('/api/me'));
-      this.current.set(member);
+      this.opened(member);
+      this.silent.set(false);
     } catch (error) {
-      if (!(error instanceof HttpErrorResponse) || error.status !== 401) {
+      const status = error instanceof HttpErrorResponse ? error.status : null;
+      if (status !== 401) {
         console.warn('Session illisible', error);
       }
+      this.silent.set(status !== null && NO_ANSWER.includes(status));
       this.current.set(null);
     }
     return this.current();
@@ -42,7 +55,7 @@ export class AuthService {
   async logIn(token: string): Promise<Member> {
     const body = new HttpParams().set('token', token);
     const member = await firstValueFrom(this.http.post<Member>('/api/auth/login', body));
-    this.current.set(member);
+    this.opened(member);
     return member;
   }
 
@@ -51,7 +64,15 @@ export class AuthService {
       await firstValueFrom(this.http.post('/api/auth/logout', null));
     } finally {
       this.current.set(null);
+      await this.offline.clear();
     }
+  }
+
+  /** Instrument et voix que joue le membre connecté. */
+  async chooseInstrument(instrument: string | null, pupitre: number | null): Promise<void> {
+    this.current.set(
+      await firstValueFrom(this.http.put<Member>('/api/me/instrument', { instrument, pupitre })),
+    );
   }
 
   previewInvitation(token: string): Promise<InvitationPreview> {
@@ -65,8 +86,13 @@ export class AuthService {
     const member = await firstValueFrom(
       this.http.post<Member>('/api/invitations/accept', { token, displayName: displayName.trim() }),
     );
-    this.current.set(member);
+    this.opened(member);
     return member;
+  }
+
+  private opened(member: Member): void {
+    this.current.set(member);
+    void this.offline.claim(member.id);
   }
 
   /** Session expirée côté serveur (réponse 401). */

@@ -8,7 +8,7 @@ const PROBLEMS: Record<Problem, string> = {
 };
 
 /** Le navigateur sait-il confier un PDF au menu de partage du système ? */
-export function canSharePdf(): boolean {
+function canSharePdf(): boolean {
   const probe = new File([], 'partie.pdf', { type: 'application/pdf' });
   return typeof navigator.canShare === 'function' && navigator.canShare({ files: [probe] });
 }

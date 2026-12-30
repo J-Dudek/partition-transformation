@@ -69,7 +69,12 @@ def test_chaque_gravure_decrit_les_reglages_demandes() -> None:
         "portrait": {
             "page_count": 2,
             "staff_height_mm": 7.0,
-            "layout": {"staff_height_mm": 7.0, "system_spacing": None, "measures_per_system": 4},
+            "layout": {
+                "staff_height_mm": 7.0,
+                "system_spacing": None,
+                "measures_per_system": 4,
+                "single_page": False,
+            },
         }
     }
 
@@ -87,6 +92,9 @@ def test_les_reglages_de_chaque_sens_se_relisent_depuis_la_base() -> None:
 
 def test_un_reglage_absent_reste_automatique() -> None:
     assert parse_layouts(None) == {}
+    assert parse_layouts({"landscape": {"single_page": True}}) == {
+        Orientation.LANDSCAPE: LayoutSettings(single_page=True)
+    }
     assert parse_layouts({"portrait": {"staff_height_mm": 7}}) == {
         Orientation.PORTRAIT: LayoutSettings(staff_height_mm=7.0)
     }

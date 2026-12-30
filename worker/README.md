@@ -55,7 +55,8 @@ mesures de la partie, dans l'ordre de lecture, en ne gardant que les portées de
 conducteur. Faute d'autant de mesures de part et d'autre, la liste est vide.
 
 La mise en page (`pipeline/layout.py`) a un double dans l'interface, pour l'aperçu :
-`web/src/app/core/engraving.ts` reprend la préparation de la partie (`engraving_source`), et les
+`web/src/app/core/engraving.ts` reprend la préparation de la partie (`engraving_source`) et la
+recherche d'une seule page (`_fit_single_page`), et les
 options de Verovio lui parviennent par `contracts/engraving.json`. Toute modification de l'un
 est à reporter dans l'autre.
 

@@ -3,12 +3,14 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { ADMIN, MUSICIAN } from '../../testing/fixtures';
 import { AuthService } from './auth.service';
+import { KEPT_KEY, OfflineService } from './offline.service';
 
 describe('AuthService', () => {
   let auth: AuthService;
   let http: HttpTestingController;
 
   beforeEach(() => {
+    localStorage.removeItem(KEPT_KEY);
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting()],
     });
@@ -31,6 +33,43 @@ describe('AuthService', () => {
     http.expectOne('/api/me').flush({ detail: 'Connectez-vous' }, { status: 401, statusText: '' });
     expect(await restored).toBeNull();
     expect(auth.isLoggedIn()).toBe(false);
+  });
+
+  it('distingue un serveur muet d’une session absente', async () => {
+    const answers = [
+      { status: 0, unreachable: true },
+      { status: 504, unreachable: true },
+      { status: 500, unreachable: false },
+      { status: 401, unreachable: false },
+    ];
+    for (const { status, unreachable } of answers) {
+      const restored = auth.restore();
+      const request = http.expectOne('/api/me');
+      if (status) {
+        request.flush(null, { status, statusText: '' });
+      } else {
+        request.error(new ProgressEvent('error'));
+      }
+      await restored;
+      expect(auth.unreachable()).toBe(unreachable);
+    }
+  });
+
+  it('efface les partitions gardées à la déconnexion, pas quand la session expire', async () => {
+    const offline = TestBed.inject(OfflineService);
+    const clear = vi.spyOn(offline, 'clear');
+    const claim = vi.spyOn(offline, 'claim');
+    const login = auth.logIn('t');
+    http.expectOne('/api/auth/login').flush(MUSICIAN);
+    await login;
+    expect(claim).toHaveBeenCalledWith(MUSICIAN.id);
+
+    auth.sessionLost();
+    expect(clear).not.toHaveBeenCalled();
+    const logout = auth.logOut();
+    http.expectOne('/api/auth/logout').flush(null);
+    await logout;
+    expect(clear).toHaveBeenCalled();
   });
 
   it('demande le lien magique en paramètre de formulaire', async () => {
@@ -92,5 +131,15 @@ describe('AuthService', () => {
     await login;
     auth.sessionLost();
     expect(auth.member()).toBeNull();
+  });
+
+  it('enregistre l’instrument du membre', async () => {
+    const chosen = auth.chooseInstrument('cor-fa', 2);
+    const request = http.expectOne('/api/me/instrument');
+    expect(request.request.method).toBe('PUT');
+    expect(request.request.body).toEqual({ instrument: 'cor-fa', pupitre: 2 });
+    request.flush({ ...MUSICIAN, instrument: 'cor-fa', pupitre: 2 });
+    await chosen;
+    expect(auth.member()?.instrument).toBe('cor-fa');
   });
 });

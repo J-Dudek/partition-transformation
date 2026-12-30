@@ -14,6 +14,7 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { filter } from 'rxjs';
 import { ASSOCIATION } from './core/association';
 import { AuthService } from './core/auth.service';
+import { OfflineService } from './core/offline.service';
 import { AppearanceMenu } from './shared/appearance-menu';
 
 /**
@@ -82,11 +83,27 @@ import { AppearanceMenu } from './shared/appearance-menu';
           >
           <a
             class="j6n-nav__link"
+            routerLink="/programmes"
+            routerLinkActive="is-active"
+            ariaCurrentWhenActive="page"
+            >Programmes</a
+          >
+          <a
+            class="j6n-nav__link"
             routerLink="/depots"
             routerLinkActive="is-active"
             ariaCurrentWhenActive="page"
             >Dépôts</a
           >
+          @if (offline.items().length) {
+            <a
+              class="j6n-nav__link"
+              routerLink="/hors-ligne"
+              routerLinkActive="is-active"
+              ariaCurrentWhenActive="page"
+              >Hors ligne</a
+            >
+          }
           @if (auth.isAdmin()) {
             <a
               class="j6n-nav__link"
@@ -97,7 +114,13 @@ import { AppearanceMenu } from './shared/appearance-menu';
             >
           }
           <div class="nav-member">
-            <span class="nav-member__name">{{ member.displayName }}</span>
+            <a
+              class="nav-member__name j6n-link"
+              routerLink="/profil"
+              routerLinkActive="is-active"
+              ariaCurrentWhenActive="page"
+              ><span class="j6n-sr-only">Mon profil : </span>{{ member.displayName }}</a
+            >
             <button type="button" class="j6n-btn j6n-btn--ghost j6n-btn--sm" (click)="logOut()">
               Déconnexion
             </button>
@@ -122,6 +145,7 @@ import { AppearanceMenu } from './shared/appearance-menu';
 export class App {
   protected readonly association = ASSOCIATION;
   protected readonly auth = inject(AuthService);
+  protected readonly offline = inject(OfflineService);
   private readonly router = inject(Router);
   private readonly document = inject(DOCUMENT);
   private readonly injector = inject(Injector);

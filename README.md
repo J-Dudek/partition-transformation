@@ -6,12 +6,19 @@ vertical et en horizontal, en occupant au mieux la page (en-tête sur une ligne 
 instrument et pupitre),
 peut la **transposer** pour un autre instrument, puis la range dans un **catalogue réservé aux
 membres** : la liste des morceaux, puis pour chacun ses parties rangées par instrument et par
-voix, où chacun télécharge le sens qui convient à sa lyre, ou le MusicXML pour l'ouvrir dans
-MuseScore. Avant de publier, on peut **ajuster la mise en page** (taille de la musique, espace entre
-les lignes, mesures par ligne) avec un aperçu fidèle dans le navigateur. Accès par invitation et
+voix, celles de son propre instrument d'abord, où chacun télécharge le sens qui convient à sa lyre
+(une partie, toutes les voix d'un instrument ou le morceau entier en ZIP), ou le MusicXML pour l'ouvrir dans
+MuseScore, avec le titre, les auteurs et l'instrument de l'en-tête. On peut **ajuster la mise en page** (tout sur une seule page,
+ou taille de la musique, espace entre les lignes, mesures par ligne) avec un aperçu fidèle dans le
+navigateur, et **corriger l'en-tête**, avant comme après la publication. Accès par invitation et
 connexion par lien magique, sans mot de passe. Sans compte, on peut aussi **essayer** sur une partition :
 le résultat se télécharge par un lien secret pendant 24 h, puis il est effacé, sans rien ajouter
 au catalogue.
+
+Un **programme de concert** aligne des morceaux du catalogue dans l'ordre où ils sont joués : chaque
+musicien en tire un seul PDF avec toutes ses parties, un signet par morceau.
+« Garder hors ligne » copie une partie ou un programme sur le téléphone : le site s'ouvre ensuite sans
+réseau sur les partitions gardées.
 
 ```
  photo / PDF ──► ingest ► preprocess ► omr (Audiveris) ► split ► validate ► collate ► metadata ► transpose ► layout (Verovio) ► render_pdf ──► PDF A5 vertical + horizontal
@@ -42,7 +49,9 @@ Pour le reste (voix, liaisons, nuances…), il corrige le MusicXML téléchargé
 et le renvoie (« Remplacer par un MusicXML corrigé », `.musicxml` ou `.mxl`). Dans les deux cas, la
 partie est contrôlée et regravée avec le même en-tête et les mêmes réglages, sans nouvelle
 reconnaissance. Une partie déjà publiée se corrige de même : le catalogue garde l'ancienne jusqu'à
-ce que la nouvelle soit gravée.
+ce que la nouvelle soit gravée. « Corriger l'en-tête » change le titre, les auteurs, l'instrument ou
+le pupitre d'une partie, publiée ou non : elle est regravée et, au catalogue, rejoint le morceau que
+désigne son nouveau titre.
 Le membre qui dépose peut demander un courriel à la fin du traitement : il ferme la page et
 revient par le lien quand la partition est prête (ou que le traitement a échoué).
 À côté de chaque PDF, un bouton de partage le confie au menu de partage du téléphone ou de
@@ -226,8 +235,6 @@ Audiveris occupe à lui seul les deux cœurs du DS220+.
 
 - Notifications en direct (`LISTEN processing_job_done` → SSE) au lieu du rafraîchissement
   toutes les 3 s.
-- Regravure sans reconnaissance : corriger titre / instrument / pupitre d'une partie publiée en
-  relançant seulement `metadata` → `render_pdf` sur le MusicXML existant.
 - Plusieurs photos pour une même partie (aujourd'hui : un PDF multipage ou une photo par dépôt).
 - Correction de perspective des photos prises de biais (feuille non à plat).
 - Génération des parties de tout un pupitre, export MIDI pour travailler sa partie.

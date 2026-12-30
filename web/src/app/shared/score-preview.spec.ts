@@ -42,6 +42,7 @@ describe('ScorePreview', () => {
     engine = {
       render: vi.fn(() => ({ pages: [PAGE, BLANK], performance: PERFORMANCE })),
       engrave: vi.fn(),
+      pageCounter: vi.fn(),
     };
     audio = new FakeAudioContext();
     URL.createObjectURL = vi.fn(() => 'blob:apercu');

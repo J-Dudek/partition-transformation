@@ -1,7 +1,8 @@
 # Mises à jour des dépendances proposées par Dependabot chaque semaine. Correctifs et versions
 # mineures sont regroupés en une PR par écosystème ; une version majeure a sa propre PR, sauf pour
 # Angular et les actions GitHub, qui avancent d'un bloc. Les correctifs de sécurité arrivent sans
-# attendre, hors de ce calendrier.
+# attendre, hors de ce calendrier. Les autres versions attendent une semaine (cooldown) : le temps
+# qu'une version piégée ou défectueuse soit repérée et retirée.
 
 version: 2
 
@@ -10,6 +11,8 @@ updates:
     directory: /web
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: build
       include: scope
@@ -28,6 +31,8 @@ updates:
     directory: /api
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: build
       include: scope
@@ -40,6 +45,8 @@ updates:
     directory: /worker
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: build
       include: scope
@@ -56,6 +63,8 @@ updates:
     directory: /docker
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: build
       include: scope
@@ -65,6 +74,8 @@ updates:
     directory: /docker
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: build
       include: scope
@@ -77,6 +88,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: ci
     groups:

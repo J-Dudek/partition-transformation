@@ -25,7 +25,8 @@
       "layout": {
         "staff_height_mm": null,
         "system_spacing": null,
-        "measures_per_system": null
+        "measures_per_system": null,
+        "single_page": false
       }
     },
     "landscape": {
@@ -34,7 +35,8 @@
       "layout": {
         "staff_height_mm": null,
         "system_spacing": null,
-        "measures_per_system": null
+        "measures_per_system": null,
+        "single_page": false
       }
     }
   },

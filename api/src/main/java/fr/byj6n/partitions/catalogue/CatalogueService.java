@@ -11,12 +11,14 @@ import fr.byj6n.partitions.member.MemberIdentity;
 import fr.byj6n.partitions.storage.Download;
 import fr.byj6n.partitions.storage.FileKind;
 import fr.byj6n.partitions.storage.FileStorage;
+import fr.byj6n.partitions.storage.Orientation;
 import java.time.Clock;
-import java.time.Instant;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,11 +27,12 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class CatalogueService {
 
-    static final String PIECE_NOT_FOUND = "Ce morceau n'existe pas.";
+    public static final String PIECE_NOT_FOUND = "Ce morceau n'existe pas.";
     static final String PART_NOT_FOUND = "Cette partie n'existe pas.";
     static final String ALREADY_PUBLISHED = "Cette partie est déjà au catalogue.";
 
     private final PieceRepository pieces;
+    private final PieceRegistry registry;
     private final PartRepository parts;
     private final JobService jobs;
     private final InstrumentCatalogue instruments;
@@ -38,12 +41,14 @@ public class CatalogueService {
 
     CatalogueService(
             PieceRepository pieces,
+            PieceRegistry registry,
             PartRepository parts,
             JobService jobs,
             InstrumentCatalogue instruments,
             FileStorage storage,
             Clock clock) {
         this.pieces = pieces;
+        this.registry = registry;
         this.parts = parts;
         this.jobs = jobs;
         this.instruments = instruments;
@@ -87,32 +92,62 @@ public class CatalogueService {
 
     private PartDto publish(MemberIdentity actor, ProcessingJob job, JobResult result) {
         JobResult.Metadata metadata = result.metadata();
-        Instant now = clock.instant();
-        Piece piece = PieceIdentity.find(pieces.findByTitle(metadata.title()), Piece::getComposer, metadata.composer())
-                .orElseGet(() -> pieces.save(
-                        new Piece(metadata.title(), metadata.composer(), metadata.arranger(), actor.id(), now)));
-        Part part = parts.saveAndFlush(
-                new Part(piece, job, metadata.instrument(), metadata.pupitre(), metadata.partLabel(), actor.id(), now));
-        return PartDto.from(part, result);
+        Part part = parts.saveAndFlush(new Part(
+                registry.join(metadata, actor.id()),
+                job,
+                metadata.instrument(),
+                metadata.pupitre(),
+                metadata.partLabel(),
+                actor.id(),
+                clock.instant()));
+        return toDto(part, result, actor);
     }
 
     public List<PieceSummary> search(@Nullable String query) {
         return pieces.search(Texts.containsPattern(query));
     }
 
-    public PieceDto piece(UUID id) {
-        Piece piece = pieces.findById(id).orElseThrow(() -> ApiException.notFound(PIECE_NOT_FOUND));
-        List<PartDto> ordered = parts.findByPieceId(id).stream()
-                .sorted(instrumentOrder())
-                .map(part -> PartDto.from(part, jobs.lastResult(part.getJob())))
+    public PieceDto piece(MemberIdentity actor, UUID id) {
+        Piece piece = findPiece(id);
+        List<PartDto> ordered = orderedParts(id)
+                .map(part -> toDto(part, jobs.lastResult(part.getJob()), actor))
                 .toList();
         return new PieceDto(piece.getId(), piece.getTitle(), piece.getComposer(), piece.getArranger(), ordered);
     }
 
+    /** Refuse une liste de morceaux dont l'un n'est pas au catalogue. */
+    public void requirePieces(Collection<UUID> ids) {
+        if (pieces.countByIdIn(ids) != ids.size()) {
+            throw ApiException.notFound(PIECE_NOT_FOUND);
+        }
+    }
+
     public Download download(UUID partId, FileKind kind) {
-        Part part = findPart(partId);
+        return download(findPart(partId), kind);
+    }
+
+    /**
+     * PDF des parties d'un morceau en une archive ZIP.
+     *
+     * @param instrument clé du seul instrument voulu (toutes ses voix), ou rien pour tous
+     * @param orientation seul sens de page voulu, ou rien pour les deux
+     */
+    public Download archive(UUID pieceId, @Nullable String instrument, @Nullable Orientation orientation) {
+        Piece piece = findPiece(pieceId);
+        List<Orientation> orientations = orientation == null ? List.of(Orientation.values()) : List.of(orientation);
+        List<Download> pdfs = orderedParts(pieceId)
+                .filter(part -> instrument == null || instrument.equals(part.getInstrument()))
+                .flatMap(part -> orientations.stream().map(sense -> download(part, sense.pdf())))
+                .toList();
+        if (pdfs.isEmpty()) {
+            throw ApiException.notFound(PART_NOT_FOUND);
+        }
+        return Download.archive(pdfs, piece.getTitle());
+    }
+
+    private Download download(Part part, FileKind kind) {
         String path = part.getJob().outputPath(kind);
-        return Download.of(storage.read(path), kind, part.getPiece().getTitle(), part.getLabel());
+        return Download.of(storage.read(path), kind, part.header());
     }
 
     /** Retire une partie ; le morceau disparaît avec sa dernière partie. Les fichiers restent. */
@@ -122,9 +157,21 @@ public class CatalogueService {
         Piece piece = part.getPiece();
         parts.delete(part);
         parts.flush();
-        if (parts.countByPieceId(piece.getId()) == 0) {
-            pieces.delete(piece);
-        }
+        registry.removeIfEmpty(piece);
+    }
+
+    /** Seuls le membre qui a déposé la partie et les administrateurs reçoivent le lien vers son dépôt. */
+    private static PartDto toDto(Part part, JobResult result, MemberIdentity actor) {
+        ProcessingJob job = part.getJob();
+        return PartDto.from(part, result, job.isVisibleTo(actor) ? job.getId() : null);
+    }
+
+    private Piece findPiece(UUID id) {
+        return pieces.findById(id).orElseThrow(() -> ApiException.notFound(PIECE_NOT_FOUND));
+    }
+
+    private Stream<Part> orderedParts(UUID pieceId) {
+        return parts.findByPieceId(pieceId).stream().sorted(instrumentOrder());
     }
 
     private Part findPart(UUID id) {

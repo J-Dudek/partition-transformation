@@ -22,6 +22,22 @@ describe('partGroups', () => {
     ]);
   });
 
+  it('met d’abord l’instrument du membre', () => {
+    const parts = [
+      part({ id: 'cl1', instrument: 'clarinette-sib' }),
+      part({ id: 'x', instrument: null }),
+      part({ id: 'tp1', instrument: 'trompette-sib' }),
+    ];
+
+    expect(partGroups(parts, names, 'trompette-sib').map(({ name, mine }) => [name, mine])).toEqual(
+      [
+        ['Trompette Sib', true],
+        ['Clarinette Sib', false],
+        ['Autres parties', false],
+      ],
+    );
+  });
+
   it('nomme un instrument inconnu d’après sa partie, et range à part celles sans instrument', () => {
     const parts = [
       part({ id: 'cor', instrument: 'cor-de-chasse', pupitre: 3, label: 'Cor de chasse 3' }),

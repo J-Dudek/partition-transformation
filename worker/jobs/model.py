@@ -176,6 +176,7 @@ def describe_engravings(engravings: Iterable[Engraving]) -> JsonObject:
                 "staff_height_mm": engraving.layout.staff_height_mm,
                 "system_spacing": engraving.layout.system_spacing,
                 "measures_per_system": engraving.layout.measures_per_system,
+                "single_page": engraving.layout.single_page,
             },
         }
         for engraving in engravings
@@ -195,6 +196,7 @@ def parse_layouts(stored: Json) -> dict[Orientation, LayoutSettings]:
                 staff_height_mm=None if height is None else float(height),
                 system_spacing=_integer(settings.get("system_spacing")),
                 measures_per_system=_integer(settings.get("measures_per_system")),
+                single_page=settings.get("single_page") is True,
             )
     return layouts
 

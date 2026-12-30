@@ -15,6 +15,11 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/invitation.page').then((m) => m.InvitationPage),
   },
   {
+    path: 'hors-ligne',
+    title: 'Hors ligne · Partitions',
+    loadComponent: () => import('./pages/offline.page').then((m) => m.OfflinePage),
+  },
+  {
     path: 'essai',
     title: 'Essai sans compte · Partitions',
     data: { trial: true },
@@ -40,6 +45,28 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/piece.page').then((m) => m.PiecePage),
       },
       {
+        path: 'programmes',
+        title: 'Programmes · Partitions',
+        loadComponent: () => import('./pages/programmes.page').then((m) => m.ProgrammesPage),
+      },
+      {
+        path: 'programmes/nouveau',
+        title: 'Nouveau programme · Partitions',
+        loadComponent: () =>
+          import('./pages/programme-editor.page').then((m) => m.ProgrammeEditorPage),
+      },
+      {
+        path: 'programmes/:id',
+        title: 'Programme · Partitions',
+        loadComponent: () => import('./pages/programme.page').then((m) => m.ProgrammePage),
+      },
+      {
+        path: 'programmes/:id/modifier',
+        title: 'Modifier un programme · Partitions',
+        loadComponent: () =>
+          import('./pages/programme-editor.page').then((m) => m.ProgrammeEditorPage),
+      },
+      {
         path: 'depots',
         title: 'Dépôts · Partitions',
         loadComponent: () => import('./pages/jobs.page').then((m) => m.JobsPage),
@@ -53,6 +80,11 @@ export const routes: Routes = [
         path: 'depots/:id',
         title: 'Dépôt · Partitions',
         loadComponent: () => import('./pages/job.page').then((m) => m.JobPage),
+      },
+      {
+        path: 'profil',
+        title: 'Mon profil · Partitions',
+        loadComponent: () => import('./pages/profile.page').then((m) => m.ProfilePage),
       },
       {
         path: 'admin',

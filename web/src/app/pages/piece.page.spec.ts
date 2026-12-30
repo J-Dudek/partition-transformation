@@ -1,7 +1,8 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { part, piece } from '../../testing/fixtures';
+import { MUSICIAN, part, piece } from '../../testing/fixtures';
+import { Member } from '../core/api.models';
 import { AuthService } from '../core/auth.service';
 import { CatalogueService } from '../core/catalogue.service';
 import { SCORE_ENGINE } from '../shared/verovio';
@@ -10,6 +11,8 @@ import { PiecePage } from './piece.page';
 describe('PiecePage', () => {
   const catalogue = {
     piece: vi.fn(),
+    pieceArchiveUrl: (id: string, orientation: string, instrument = '') =>
+      `/api/pieces/${id}/archive?${orientation}${instrument}`,
     partPdfUrl: (id: string, orientation: string) =>
       `/api/parts/${id}/pdf?orientation=${orientation}`,
     partMusicXmlUrl: (id: string) => `/api/parts/${id}/musicxml`,
@@ -18,7 +21,10 @@ describe('PiecePage', () => {
     allInstruments: vi.fn(),
   };
 
+  const member = signal<Member | null>(null);
+
   beforeEach(() => {
+    member.set(MUSICIAN);
     catalogue.allInstruments.mockResolvedValue([
       { key: 'clarinette-sib', name: 'Clarinette Sib', tonality: 'Sib', transposable: true },
       { key: 'trompette-sib', name: 'Trompette Sib', tonality: 'Sib', transposable: true },
@@ -30,7 +36,7 @@ describe('PiecePage', () => {
       providers: [
         provideRouter([]),
         { provide: CatalogueService, useValue: catalogue },
-        { provide: AuthService, useValue: { isAdmin: signal(false) } },
+        { provide: AuthService, useValue: { isAdmin: signal(false), member } },
         { provide: SCORE_ENGINE, useValue: () => new Promise(() => undefined) },
       ],
     });
@@ -90,9 +96,59 @@ describe('PiecePage', () => {
       ['Trompette Sib', ['1re voix']],
     ]);
     // le fichier garde le nom complet de la partie
-    expect(element.querySelector('a[download]')!.getAttribute('download')).toBe(
+    expect(element.querySelector('.actions a[download]')!.getAttribute('download')).toBe(
       'Marche - Clarinette Sib 1 (vertical).pdf',
     );
+  });
+
+  it('montre d’abord les parties du membre, et les archives du morceau', async () => {
+    member.set({ ...MUSICIAN, instrument: 'trompette-sib', pupitre: 2 });
+    catalogue.piece.mockResolvedValue(
+      piece({
+        parts: [
+          part({ id: 'cl1', instrument: 'clarinette-sib', pupitre: 1 }),
+          part({ id: 'tp1', pupitre: 1 }),
+          part({ id: 'tp2', pupitre: 2 }),
+        ],
+      }),
+    );
+    const element = await open();
+
+    const [first] = element.querySelectorAll('section[aria-labelledby]');
+    expect(first.querySelector('h2')!.textContent).toBe('Trompette Sib');
+    expect(first.textContent).toContain('Votre instrument');
+    expect(
+      [...first.querySelectorAll('h3')].map((voice) => voice.textContent!.includes('Votre voix')),
+    ).toEqual([false, true]);
+    expect(element.textContent).not.toContain('Indiquez votre instrument');
+    const archives = [...element.querySelectorAll('.archives a')].map((link) =>
+      link.getAttribute('href'),
+    );
+    expect(archives).toEqual([
+      '/api/pieces/piece-1/archive?portrait',
+      '/api/pieces/piece-1/archive?landscape',
+      '/api/pieces/piece-1/archive?portraittrompette-sib',
+      '/api/pieces/piece-1/archive?landscapetrompette-sib',
+    ]);
+  });
+
+  it('invite à indiquer son instrument', async () => {
+    catalogue.piece.mockResolvedValue(piece());
+    const element = await open();
+    expect(element.querySelector('a[href="/profil"]')?.textContent).toBe(
+      'Indiquez votre instrument',
+    );
+  });
+
+  it('mène au dépôt d’une partie pour ceux qui peuvent la modifier', async () => {
+    catalogue.piece.mockResolvedValue(
+      piece({ parts: [part({ jobId: 'job-1' }), part({ id: 'part-2', pupitre: 3 })] }),
+    );
+    const element = await open();
+    const links = [...element.querySelectorAll('a')].filter(
+      (link) => link.textContent?.trim() === 'Modifier',
+    );
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/depots/job-1']);
   });
 
   it('accorde le nombre de pages de chaque sens', async () => {

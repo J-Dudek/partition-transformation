@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
+/** @param jobId dépôt dont vient la partie, pour ceux qui peuvent la corriger */
 public record PartDto(
         UUID id,
         UUID pieceId,
@@ -12,13 +13,14 @@ public record PartDto(
         @Nullable String instrument,
         @Nullable Integer pupitre,
         PageCounts pageCounts,
-        Instant createdAt) {
+        Instant createdAt,
+        @Nullable UUID jobId) {
 
     /** Nombre de pages du PDF dans chaque sens. */
     public record PageCounts(int portrait, int landscape) {}
 
     /** @param result dernier résultat du traitement de la partie : celui des PDF servis */
-    static PartDto from(Part part, JobResult result) {
+    static PartDto from(Part part, JobResult result, @Nullable UUID jobId) {
         return new PartDto(
                 part.getId(),
                 part.getPiece().getId(),
@@ -28,6 +30,7 @@ public record PartDto(
                 new PageCounts(
                         result.engravings().portrait().pageCount(),
                         result.engravings().landscape().pageCount()),
-                part.getCreatedAt());
+                part.getCreatedAt(),
+                jobId);
     }
 }

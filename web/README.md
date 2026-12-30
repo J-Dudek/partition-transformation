@@ -24,10 +24,15 @@ npm run build             # dist/web/browser
 | `/essai`           | public  | essai sans compte : même formulaire de dépôt, sans catalogue  |
 | `/essai/:token`    | public  | suivi de l'essai, PDF et mise en page par le lien secret, effacé après 24 h |
 | `/catalogue`       | membre  | morceaux publiés, recherche                                   |
-| `/catalogue/:id`   | membre  | parties : PDF (deux sens), MusicXML, aperçu, retrait (admin)  |
+| `/catalogue/:id`   | membre  | parties : PDF (deux sens), MusicXML, ZIP, aperçu, modification, retrait (admin) |
+| `/programmes`      | membre  | programmes de concert                                         |
+| `/programmes/nouveau`, `/programmes/:id/modifier` | membre, auteur ou admin | nom, date, morceaux et leur ordre |
+| `/programmes/:id`  | membre  | morceaux dans l'ordre, toutes ses parties en un seul PDF      |
 | `/depots`          | membre  | mes dépôts (tous pour un admin), suivi en direct, suppression |
 | `/depots/nouveau`  | membre  | dépôt d'un PDF ou d'une photo, saisie, transposition          |
-| `/depots/:id`      | membre  | avancement, anomalies, PDF, notes, mise en page, publication, suppression |
+| `/depots/:id`      | membre  | avancement, anomalies, PDF, notes, en-tête, mise en page, publication, suppression |
+| `/hors-ligne`      | public  | partitions gardées sur l'appareil ; s'ouvre quand le serveur ne répond pas |
+| `/profil`          | membre  | instrument et voix du membre, ses parties d'abord             |
 | `/admin`           | admin   | invitations, rôles, désactivation des membres                 |
 
 `/connexion` et `/invitation` sont les pages vers lesquelles pointent les e-mails de l'API
@@ -35,6 +40,16 @@ npm run build             # dist/web/browser
 
 Icônes (onglet, écran d'accueil, application installée, `manifest.webmanifest`) : générées dans
 `public/` depuis le logo par `uv run scripts/icons.py chemin/vers/logo.jpeg`.
+
+## Hors ligne
+
+- `public/sw.js`, enregistré en production seulement, passe avant le service worker d'Angular
+  (`ngsw-config.json`), qui garde l'application elle-même. Il sert les PDF que le membre a choisi de
+  garder : ceux du serveur d'abord, qui remplacent la copie, sinon la copie (pas de réponse en 4 s,
+  session expirée, API arrêtée). Le reste de `/api` ne passe par aucun cache.
+- `core/offline.service.ts` remplit ce cache et tient la liste des partitions gardées. Elles sont
+  effacées à la déconnexion, ou quand un autre membre se connecte sur l'appareil.
+- nginx sert `sw.js`, `ngsw-worker.js` et `ngsw.json` sans cache : une nouvelle version arrive aussitôt.
 
 ## Organisation
 

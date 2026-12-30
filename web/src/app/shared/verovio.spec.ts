@@ -49,6 +49,7 @@ describe('scoreEngine', () => {
         return true;
       }),
       loadData: vi.fn(() => readable),
+      redoLayout: vi.fn(() => calls.push('layout')),
       getPageCount: () => 2,
       renderToSVG: (page: number) => `<svg>${page}</svg>`,
       // une noire do (n1) et un silence lu comme une note sans hauteur (r1), puis une blanche mi
@@ -74,6 +75,15 @@ describe('scoreEngine', () => {
     expect(fake.setOptions).toHaveBeenCalledWith({ unit: 9, breaks: 'line' });
     expect(fake.loadData).toHaveBeenCalledWith('<score-partwise/>');
     expect(pages).toEqual(['<svg>1</svg>', '<svg>2</svg>']);
+  });
+
+  it('compte les pages à chaque taille sans recharger la partition', () => {
+    const { fake } = toolkit();
+    const pages = scoreEngine(fake).pageCounter('<score-partwise/>', { breaks: 'auto' });
+    expect([pages(9), pages(6)]).toEqual([2, 2]);
+    expect(fake.setOptions).toHaveBeenLastCalledWith({ unit: 6 });
+    expect(fake.redoLayout).toHaveBeenCalledTimes(2);
+    expect(fake.loadData).toHaveBeenCalledTimes(1);
   });
 
   it('prévisualise les notes à la largeur de l’écran', () => {

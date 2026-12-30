@@ -91,6 +91,7 @@ describe('NoteEditor', () => {
     engine = {
       render: vi.fn((xml: string) => ({ pages: [engrave(xml)], performance: PERFORMANCE })),
       engrave: vi.fn(),
+      pageCounter: vi.fn(),
     };
     audio = new FakeAudioContext();
     URL.createObjectURL = vi.fn(() => 'blob:gravure');

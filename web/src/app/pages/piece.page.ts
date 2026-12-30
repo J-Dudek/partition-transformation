@@ -10,19 +10,23 @@ import {
   pagesLabel,
   pdfFileName,
 } from '../core/labels';
+import { Keepable } from '../core/offline.service';
 import { partGroups, voiceLabel } from '../core/part-groups';
 import { errorMessage } from '../core/problem';
 import { ConfirmButton } from '../shared/confirm-button';
+import { KeepOffline } from '../shared/keep-offline';
 import { ScorePreview } from '../shared/score-preview';
 import { SharePdf } from '../shared/share-pdf';
 
 /**
- * Un morceau et ses parties, rangées par instrument (des aigus aux percussions) puis par voix :
- * téléchargement du PDF A5 vertical ou horizontal et du MusicXML, aperçu, retrait (administrateur).
+ * Un morceau et ses parties, rangées par instrument (celui du membre, puis des aigus aux percussions)
+ * et par voix, à télécharger toutes ensemble ou une à une :
+ * téléchargement du PDF A5 vertical ou horizontal et du MusicXML, aperçu, modification (membre qui
+ * l'a déposée, administrateur), retrait (administrateur).
  */
 @Component({
   selector: 'app-piece-page',
-  imports: [ConfirmButton, RouterLink, ScorePreview, SharePdf],
+  imports: [ConfirmButton, KeepOffline, RouterLink, ScorePreview, SharePdf],
   template: `
     <section class="j6n-container j6n-stack j6n-gap-5">
       <nav class="j6n-breadcrumb" aria-label="Fil d'Ariane">
@@ -49,6 +53,25 @@ import { SharePdf } from '../shared/share-pdf';
               }
             </p>
           }
+          @if (piece.parts.length > 1) {
+            <div class="j6n-row j6n-gap-2 archives">
+              <span class="j6n-muted">Toutes les parties (ZIP) :</span>
+              @for (orientation of orientations; track orientation) {
+                <a
+                  class="j6n-btn j6n-btn--secondary j6n-btn--sm"
+                  [href]="archiveUrl(piece, orientation)"
+                  download
+                  >A5 {{ orientationLabel(orientation) }}</a
+                >
+              }
+            </div>
+          }
+          @if (!mine()?.instrument) {
+            <p class="j6n-hint">
+              <a class="j6n-link" routerLink="/profil">Indiquez votre instrument</a> pour voir vos
+              parties en premier.
+            </p>
+          }
         </header>
 
         @if (piece.parts.length === 0) {
@@ -56,12 +79,35 @@ import { SharePdf } from '../shared/share-pdf';
         } @else {
           @for (group of groups(); track group.instrument) {
             <section class="j6n-card instrument" [attr.aria-labelledby]="'instrument-' + $index">
-              <h2 class="j6n-card__title" [id]="'instrument-' + $index">{{ group.name }}</h2>
+              <div class="j6n-row j6n-gap-3 instrument__head">
+                <h2 class="j6n-card__title" [id]="'instrument-' + $index">{{ group.name }}</h2>
+                @if (group.mine) {
+                  <span class="j6n-badge j6n-badge--pine">Votre instrument</span>
+                }
+                @if (group.instrument && group.parts.length > 1) {
+                  <span class="j6n-row j6n-gap-2 archives">
+                    <span class="j6n-muted">Toutes les voix (ZIP) :</span>
+                    @for (orientation of orientations; track orientation) {
+                      <a
+                        class="j6n-link"
+                        [href]="archiveUrl(piece, orientation, group.instrument)"
+                        download
+                        >{{ orientationLabel(orientation) }}</a
+                      >
+                    }
+                  </span>
+                }
+              </div>
               <ul class="plain-list voices" role="list">
                 @for (part of group.parts; track part.id) {
                   <li class="part-row">
                     <div class="j6n-stack j6n-gap-1">
-                      <h3 class="voice">{{ voiceLabel(part) }}</h3>
+                      <h3 class="voice">
+                        {{ voiceLabel(part) }}
+                        @if (group.mine && part.pupitre && part.pupitre === mine()?.pupitre) {
+                          <span class="j6n-badge j6n-badge--pine">Votre voix</span>
+                        }
+                      </h3>
                       <p class="j6n-card__meta">
                         {{ formats(part) }} · publiée le {{ date(part.createdAt) }}
                       </p>
@@ -95,6 +141,14 @@ import { SharePdf } from '../shared/share-pdf';
                       >
                         {{ previewed() === part.id ? 'Masquer' : 'Aperçu' }}
                       </button>
+                      <app-keep-offline [item]="keepable(piece, part)" />
+                      @if (part.jobId) {
+                        <a
+                          class="j6n-btn j6n-btn--secondary j6n-btn--sm"
+                          [routerLink]="['/depots', part.jobId]"
+                          >Modifier</a
+                        >
+                      }
                       @if (isAdmin()) {
                         <app-confirm-button
                           label="Retirer"
@@ -124,6 +178,15 @@ import { SharePdf } from '../shared/share-pdf';
       display: grid;
       gap: var(--j6n-space-2);
     }
+    .instrument__head,
+    .archives {
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .instrument__head .archives {
+      margin-inline-start: auto;
+      font-size: var(--j6n-text-sm);
+    }
     .voices > li + li {
       border-block-start: 1px solid var(--j6n-border);
     }
@@ -134,6 +197,9 @@ import { SharePdf } from '../shared/share-pdf';
       margin: 0;
       font-size: var(--j6n-text-base);
       font-weight: 600;
+    }
+    .voice .j6n-badge {
+      margin-inline-start: var(--j6n-space-2);
     }
     .part-row {
       display: grid;
@@ -163,6 +229,8 @@ export class PiecePage implements OnInit {
   protected readonly previewed = signal<string | null>(null);
   protected readonly previewXml = signal<string | null>(null);
   protected readonly isAdmin = this.auth.isAdmin;
+  /** Membre connecté, pour montrer d'abord ses parties. */
+  protected readonly mine = this.auth.member;
   protected readonly date = dateLabel;
   protected readonly orientations = ORIENTATIONS;
   protected readonly orientationLabel = orientationLabel;
@@ -170,7 +238,9 @@ export class PiecePage implements OnInit {
   protected readonly voiceLabel = voiceLabel;
   /** Nom de chaque instrument du catalogue ; sans lui, celui de la partie. */
   private readonly names = signal<ReadonlyMap<string, string>>(new Map());
-  protected readonly groups = computed(() => partGroups(this.piece()?.parts ?? [], this.names()));
+  protected readonly groups = computed(() =>
+    partGroups(this.piece()?.parts ?? [], this.names(), this.mine()?.instrument),
+  );
 
   ngOnInit(): void {
     void this.load();
@@ -180,6 +250,10 @@ export class PiecePage implements OnInit {
         this.names.set(new Map(instruments.map(({ key, name }) => [key, name]))),
       )
       .catch(() => undefined);
+  }
+
+  protected archiveUrl(piece: Piece, orientation: Orientation, instrument?: string): string {
+    return this.catalogue.pieceArchiveUrl(piece.id, orientation, instrument);
   }
 
   protected pdfUrl(part: Part, orientation: Orientation): string {
@@ -192,6 +266,20 @@ export class PiecePage implements OnInit {
 
   protected fileName(piece: Piece, part: Part, orientation: Orientation): string {
     return pdfFileName(piece.title, part.label, orientation);
+  }
+
+  /** La partie dans les deux sens, à garder sur l'appareil. */
+  protected keepable(piece: Piece, part: Part): Keepable {
+    return {
+      id: part.id,
+      title: piece.title,
+      label: part.label,
+      files: ORIENTATIONS.map((orientation) => ({
+        orientation,
+        url: this.pdfUrl(part, orientation),
+        fileName: this.fileName(piece, part, orientation),
+      })),
+    };
   }
 
   protected formats(part: Part): string {

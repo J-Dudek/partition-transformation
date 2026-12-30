@@ -18,6 +18,7 @@ public final class ApiPaths {
     public static final String JOBS = "/api/jobs";
     public static final String PIECES = "/api/pieces";
     public static final String PARTS = "/api/parts";
+    public static final String PROGRAMMES = "/api/programmes";
     /** Essai sans compte : on y accède par le jeton secret du lien, pas par une session. */
     public static final String PUBLIC_JOBS = "/api/public/jobs";
 

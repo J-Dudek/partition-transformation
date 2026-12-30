@@ -1,11 +1,13 @@
 import {
   EngravingRules,
+  Instrument,
   Job,
   JobFilePart,
   JobResult,
   Member,
   Part,
   Piece,
+  Programme,
   PublicJob,
 } from '../app/core/api.models';
 
@@ -16,6 +18,8 @@ export const MUSICIAN: Member = {
   role: 'MUSICIAN',
   active: true,
   lastLoginAt: '2026-12-10T18:00:00Z',
+  instrument: null,
+  pupitre: null,
 };
 
 export const ADMIN: Member = {
@@ -25,6 +29,12 @@ export const ADMIN: Member = {
   displayName: 'Chef',
   role: 'ADMIN',
 };
+
+export const INSTRUMENTS: Instrument[] = [
+  { key: 'clarinette-sib', name: 'Clarinette Sib', tonality: 'Sib', transposable: true },
+  { key: 'trompette-sib', name: 'Trompette Sib', tonality: 'Sib', transposable: true },
+  { key: 'cor-fa', name: 'Cor Fa', tonality: 'Fa', transposable: true },
+];
 
 export function result(overrides: Partial<JobResult> = {}): JobResult {
   return {
@@ -103,6 +113,7 @@ export function part(overrides: Partial<Part> = {}): Part {
     pupitre: 2,
     pageCounts: { portrait: 1, landscape: 2 },
     createdAt: '2026-12-12T21:38:00Z',
+    jobId: null,
     ...overrides,
   };
 }
@@ -114,6 +125,21 @@ export function piece(overrides: Partial<Piece> = {}): Piece {
     composer: null,
     arranger: null,
     parts: [part()],
+    ...overrides,
+  };
+}
+
+export function programme(overrides: Partial<Programme> = {}): Programme {
+  return {
+    id: 'programme-1',
+    name: 'Fête de la musique',
+    date: '2027-06-21',
+    editable: true,
+    authorName: 'Léa',
+    pieces: [
+      { id: 'piece-1', title: 'Marche', composer: 'Anonyme', arranger: null, part: part() },
+      { id: 'piece-2', title: 'Valse', composer: null, arranger: null, part: null },
+    ],
     ...overrides,
   };
 }
@@ -169,6 +195,16 @@ export function engravingRules(): EngravingRules {
     staffHeightMm: { min: 5, max: 9.6, default: null },
     systemSpacing: { min: 0, max: 24, default: 4 },
     measuresPerSystem: { min: 1, max: 12, default: null },
+    singlePage: {
+      staffHeightMm: { min: 3.6, max: 9, default: null },
+      precisionMm: 0.05,
+      sizeTolerance: 0.03,
+      spacings: [
+        { spacingSystem: 4, spacingLinear: 0.25, spacingNonLinear: 0.6 },
+        { spacingSystem: 2, spacingLinear: 0.2, spacingNonLinear: 0.55 },
+        { spacingSystem: 0, spacingLinear: 0.1, spacingNonLinear: 0.5 },
+      ],
+    },
     staffMmPerUnit: 0.8,
     verovio: {
       portrait: { pageWidth: 1480, pageHeight: 2100, ...page },

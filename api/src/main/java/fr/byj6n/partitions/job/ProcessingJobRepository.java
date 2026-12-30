@@ -82,25 +82,24 @@ interface ProcessingJobRepository extends JpaRepository<ProcessingJob, UUID> {
 
     /**
      * Remet en file une partie prête pour la regraver ({@code ENGRAVE}, avec ces réglages) ou la
-     * remplacer par un MusicXML corrigé ({@code CORRECT}, avec les derniers réglages demandés). La
-     * condition est vérifiée par PostgreSQL : une partie en cours de traitement n'est pas touchée, ni
-     * une partie publiée entre-temps s'il s'agit de la regraver (une partie publiée se corrige, le
-     * catalogue suivant ses fichiers). {@code finished_at} est gardé : la conservation d'un essai ne
-     * repart pas.
+     * remplacer par un MusicXML corrigé ({@code CORRECT}, avec les derniers réglages demandés),
+     * publiée ou non : le catalogue suit ses fichiers. La condition est vérifiée par PostgreSQL : une
+     * partie en cours de traitement n'est pas touchée. {@code finished_at} est gardé : la conservation
+     * d'un essai ne repart pas.
      *
      * @param kind nom d'un {@link JobKind} autre que {@code PROCESS}
      * @param layout réglages (JSON lu par le worker) ; {@code null} garde les derniers demandés
+     * @param metadata en-tête corrigé (JSON lu par le worker) ; {@code null} garde celui de la partie
      * @return 1 si la demande est enregistrée, 0 sinon
      */
     @Modifying(clearAutomatically = true)
     @Query(value = """
                     UPDATE processing_job
                        SET kind = :kind, layout = COALESCE(CAST(:layout AS jsonb), layout),
+                           result = COALESCE(jsonb_set(result, '{metadata}', CAST(:metadata AS jsonb)), result),
                            status = 'PENDING', attempts = 0, run_after = now(),
                            error_message = NULL, error_details = NULL
                      WHERE id = :id AND status = 'SUCCEEDED'
-                       AND (:kind = 'CORRECT'
-                            OR NOT EXISTS (SELECT 1 FROM part WHERE part.job_id = processing_job.id))
                     """, nativeQuery = true)
-    int requestRevision(UUID id, String kind, @Nullable String layout);
+    int requestRevision(UUID id, String kind, @Nullable String layout, @Nullable String metadata);
 }

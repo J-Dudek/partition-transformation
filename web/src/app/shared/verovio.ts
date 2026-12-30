@@ -9,7 +9,15 @@ export interface ScoreEngine {
   render(musicXml: string, widthPx: number): Rendition;
   /** Gravure avec exactement ces options : celles du worker pour une page A5. */
   engrave(musicXml: string, options: Record<string, unknown>): string[];
+  /**
+   * Charge la partie avec ces options et donne son nombre de pages selon la taille (`unit`) ; à
+   * interroger avant tout autre appel au moteur.
+   */
+  pageCounter(musicXml: string, options: Record<string, unknown>): PageCounter;
 }
+
+/** Nombre de pages à cette taille (option `unit` de Verovio). */
+export type PageCounter = (unit: number) => number;
 
 export interface Rendition {
   /** Une image SVG par page. */
@@ -50,6 +58,7 @@ export interface VerovioToolkit {
   resetOptions(): void;
   setOptions(options: Record<string, unknown>): boolean;
   loadData(data: string): boolean;
+  redoLayout(): void;
   getPageCount(): number;
   renderToSVG(page: number, xmlDeclaration: boolean): string;
   renderToTimemap(options: Record<string, unknown>): TimemapEntry[];
@@ -69,7 +78,7 @@ interface VerovioGlobal {
 }
 
 /** Version navigateur de Verovio, copiée dans les ressources par angular.json. */
-export const VEROVIO_SCRIPT = 'verovio/verovio-toolkit-wasm.js';
+const VEROVIO_SCRIPT = 'verovio/verovio-toolkit-wasm.js';
 
 let engine: Promise<ScoreEngine> | null = null;
 
@@ -101,13 +110,16 @@ async function verovioToolkit(): Promise<VerovioToolkit> {
 
 /** Moteur au-dessus d'une boîte à outils Verovio prête. */
 export function scoreEngine(toolkit: VerovioToolkit): ScoreEngine {
-  const engrave = (musicXml: string, options: Record<string, unknown>): string[] => {
+  const load = (musicXml: string, options: Record<string, unknown>): void => {
     // boîte à outils partagée : rien ne doit rester des options d'une gravure précédente
     toolkit.resetOptions();
     toolkit.setOptions(options);
     if (!toolkit.loadData(musicXml)) {
       throw new Error('Partition illisible par Verovio.');
     }
+  };
+  const engrave = (musicXml: string, options: Record<string, unknown>): string[] => {
+    load(musicXml, options);
     const pages: string[] = [];
     for (let page = 1; page <= toolkit.getPageCount(); page++) {
       pages.push(toolkit.renderToSVG(page, false));
@@ -121,11 +133,19 @@ export function scoreEngine(toolkit: VerovioToolkit): ScoreEngine {
       performance: perform(toolkit),
     }),
     engrave,
+    pageCounter: (musicXml, options) => {
+      load(musicXml, options);
+      return (unit) => {
+        toolkit.setOptions({ unit });
+        toolkit.redoLayout();
+        return toolkit.getPageCount();
+      };
+    },
   };
 }
 
 /** Notes et débuts de mesure de la partition chargée dans la boîte à outils. */
-export function perform(toolkit: VerovioToolkit): Performance {
+function perform(toolkit: VerovioToolkit): Performance {
   const notes: TimedNote[] = [];
   const measures: MeasureStart[] = [];
   for (const entry of toolkit.renderToTimemap({ includeMeasures: true })) {

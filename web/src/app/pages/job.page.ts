@@ -1,7 +1,7 @@
 import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { EngravingRequest, Job } from '../core/api.models';
+import { EngravingRequest, HeaderRequest, Job } from '../core/api.models';
 import { trackJob } from '../core/job-tracker';
 import { isDeletable, JobsService } from '../core/jobs.service';
 import { jobTitle } from '../core/labels';
@@ -76,18 +76,19 @@ type StepState = 'done' | 'current' | 'failed' | 'todo';
         <app-job-view
           [job]="job"
           [files]="files()"
-          [editable]="!job.partId"
+          [editable]="true"
           [correctable]="true"
           [notifyByEmail]="job.notifyByEmail"
           retryLink="/depots/nouveau"
           (engrave)="engrave($event)"
+          (correctHeader)="correctHeader($event)"
           (correct)="correct($event)"
         >
           @if (job.result; as result) {
             @if (job.partId) {
               <p>
-                Cette partie est publiée au catalogue. Une correction des notes l’y remplace dès
-                qu’elle est gravée.
+                Cette partie est publiée au catalogue. Une correction ou une nouvelle mise en page
+                l’y remplace dès qu’elle est gravée.
               </p>
               <a class="j6n-btn j6n-btn--pine j6n-btn--block" routerLink="/catalogue"
                 >Voir le catalogue</a
@@ -237,6 +238,10 @@ export class JobPage {
 
   protected engrave(request: EngravingRequest): Promise<void> {
     return this.revise(() => this.service.engrave(this.id(), request));
+  }
+
+  protected correctHeader(header: HeaderRequest): Promise<void> {
+    return this.revise(() => this.service.correctHeader(this.id(), header));
   }
 
   protected correct(file: File): Promise<void> {

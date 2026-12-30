@@ -1,7 +1,7 @@
 import { DestroyRef, inject, InjectionToken } from '@angular/core';
 
 /** Intervalle de rafraîchissement tant qu'un traitement est en cours. */
-export const POLL_MS = 3000;
+const POLL_MS = 3000;
 
 /** Intervalle effectif (réduit dans les tests). */
 export const POLL_INTERVAL = new InjectionToken<number>('POLL_INTERVAL', {

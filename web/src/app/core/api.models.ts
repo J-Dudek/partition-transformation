@@ -11,6 +11,10 @@ export interface Member {
   role: Role;
   active: boolean;
   lastLoginAt: string | null;
+  /** Clé de l'instrument que joue le membre, s'il l'a indiqué. */
+  instrument: string | null;
+  /** Sa voix dans cet instrument. */
+  pupitre: number | null;
 }
 
 export interface Invitation {
@@ -71,12 +75,15 @@ export interface LayoutSettings {
   systemSpacing: number | null;
   /** Mesures par ligne ; sinon coupures automatiques. */
   measuresPerSystem: number | null;
+  /** Tout sur une seule page : taille, espacements et coupures calculés, autres réglages ignorés. */
+  singlePage: boolean;
 }
 
 export const AUTOMATIC_LAYOUT: LayoutSettings = {
   staffHeightMm: null,
   systemSpacing: null,
   measuresPerSystem: null,
+  singlePage: false,
 };
 
 /** Partie gravée dans un sens de page. */
@@ -90,6 +97,15 @@ export interface Engraving {
 /** Demande de regravure : réglages des deux sens de page. */
 export type EngravingRequest = Record<Orientation, LayoutSettings>;
 
+/** En-tête corrigé par le musicien ; un auteur absent disparaît de l'en-tête. */
+export interface HeaderRequest {
+  title: string;
+  composer: string | null;
+  arranger: string | null;
+  instrument: string | null;
+  pupitre: number | null;
+}
+
 /** Bornes d'un réglage ; `default` quand le worker ne le calcule pas. */
 export interface Bounds {
   min: number;
@@ -97,11 +113,22 @@ export interface Bounds {
   default: number | null;
 }
 
+/** Recherche de la gravure la plus lisible sur une seule page. */
+export interface SinglePageRules {
+  staffHeightMm: Bounds;
+  precisionMm: number;
+  /** Part de la taille cédée pour un espacement plus aéré. */
+  sizeTolerance: number;
+  /** Options de Verovio de chaque espacement essayé, du plus aéré au plus serré. */
+  spacings: Record<string, number>[];
+}
+
 /** Règles de mise en page du worker (`contracts/engraving.json`, servi par `/api/engraving`). */
 export interface EngravingRules {
   staffHeightMm: Bounds;
   systemSpacing: Bounds;
   measuresPerSystem: Bounds;
+  singlePage: SinglePageRules;
   /** Hauteur de portée en mm pour une unité de taille de Verovio (option `unit`). */
   staffMmPerUnit: number;
   /** Options de Verovio du worker pour chaque sens de page A5. */
@@ -240,6 +267,8 @@ export interface Part {
   /** Nombre de pages du PDF dans chaque sens. */
   pageCounts: Record<Orientation, number>;
   createdAt: string;
+  /** Dépôt dont vient la partie, pour ceux qui peuvent la corriger. */
+  jobId: string | null;
 }
 
 export interface Piece {
@@ -248,6 +277,35 @@ export interface Piece {
   composer: string | null;
   arranger: string | null;
   parts: Part[];
+}
+
+export interface ProgrammeSummary {
+  id: string;
+  name: string;
+  /** Jour du concert (`2027-06-21`), s'il est connu. */
+  date: string | null;
+  pieceCount: number;
+}
+
+/** Morceau d'un programme, avec la partie de l'instrument demandé. */
+export interface ProgrammeEntry extends Omit<PieceSummary, 'partCount'> {
+  /** Absente si le morceau n'a pas de partie pour cet instrument. */
+  part: Part | null;
+}
+
+/** Morceaux joués à un concert, dans l'ordre. */
+export interface Programme extends Omit<ProgrammeSummary, 'pieceCount'> {
+  /** Le membre connecté peut le modifier et le supprimer. */
+  editable: boolean;
+  authorName: string | null;
+  pieces: ProgrammeEntry[];
+}
+
+export interface ProgrammeRequest {
+  name: string;
+  date: string | null;
+  /** Dans l'ordre du concert. */
+  pieceIds: string[];
 }
 
 /** Erreur RFC 9457 renvoyée par l'API. */

@@ -119,6 +119,16 @@ const SCENES = {
     await go(page, '/catalogue/p-saints');
     await save(page, 'm07-telephone-morceau');
   },
+  async 'm21-programme'(browser) {
+    const page = await open(browser, LEA, { ...DESKTOP, height: 900 });
+    await go(page, '/programmes/prog-fete');
+    await save(page, 'm21-programme', {}, [
+      ['app-instrument-picker'],
+      ['.downloads a.j6n-btn', 'PDF vertical'],
+      ['.pieces'],
+      ['a.j6n-btn', 'Modifier'],
+    ]);
+  },
   async 'm08-depot'(browser) {
     const page = await open(browser, LEA, { ...DESKTOP, height: 1400 });
     await go(page, '/depots/nouveau');
@@ -161,6 +171,7 @@ const SCENES = {
     await saveElement(page, '.job-details', 'm12-relecture-actions', 16, [
       ['.actions button', 'Publier'],
       ['.actions button', 'Ajuster'],
+      ['.actions button', 'Corriger l’en-tête'],
       ['.actions button', 'Corriger les notes'],
       ['.actions .download'],
       ['.actions a', 'Télécharger le MusicXML'],
@@ -213,6 +224,7 @@ const SCENES = {
     await pause(1500);
     await save(page, 'm17-mise-en-page', {}, [
       ['app-layout-editor .j6n-segmented'],
+      ['app-layout-editor .single-page'],
       ['label[for="layout-staff"]'],
       ['label[for="layout-spacing"]'],
       ['label[for="layout-measures"]'],

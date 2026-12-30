@@ -7,6 +7,8 @@ export interface PartGroup {
   instrument: string | null;
   name: string;
   parts: Part[];
+  /** L'instrument du membre connecté. */
+  mine: boolean;
 }
 
 const OTHERS = 'Autres parties';
@@ -14,11 +16,13 @@ const OTHERS = 'Autres parties';
 /**
  * Parties d'un morceau regroupées par instrument, dans l'ordre où l'API les donne (des aigus aux
  * percussions, puis par pupitre). `names` : nom de chaque instrument du catalogue ; un instrument
- * inconnu prend le nom de sa partie, sans le numéro du pupitre.
+ * inconnu prend le nom de sa partie, sans le numéro du pupitre. `mine` : instrument du membre, qui
+ * passe en premier.
  */
 export function partGroups(
   parts: readonly Part[],
   names: ReadonlyMap<string, string>,
+  mine: string | null = null,
 ): PartGroup[] {
   const groups = new Map<string | null, PartGroup>();
   for (const part of parts) {
@@ -27,13 +31,16 @@ export function partGroups(
       instrument,
       name: instrument ? (names.get(instrument) ?? part.label.replace(/\s+\d+$/, '')) : OTHERS,
       parts: [],
+      mine: instrument !== null && instrument === mine,
     };
     group.parts.push(part);
     groups.set(instrument, group);
   }
   // les parties sans instrument à la fin, quel que soit leur rang
   return [...groups.values()].sort(
-    (a, b) => Number(a.instrument === null) - Number(b.instrument === null),
+    (a, b) =>
+      Number(b.mine) - Number(a.mine) ||
+      Number(a.instrument === null) - Number(b.instrument === null),
   );
 }
 

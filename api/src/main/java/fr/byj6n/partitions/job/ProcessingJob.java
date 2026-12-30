@@ -1,6 +1,8 @@
 package fr.byj6n.partitions.job;
 
 import fr.byj6n.partitions.common.AssignedIdEntity;
+import fr.byj6n.partitions.member.MemberIdentity;
+import fr.byj6n.partitions.member.Role;
 import fr.byj6n.partitions.storage.FileKind;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -19,7 +21,8 @@ import org.jspecify.annotations.Nullable;
  * d'une partie d'un fichier qui en enchaîne plusieurs (V8__decoupage_en_parties.sql). L'API
  * ne fait qu'insérer la ligne, la remettre en file pour une regravure (V7__regravure.sql), ou la
  * supprimer ; le worker la réclame et la fait évoluer (voir V1__file_des_traitements.sql) : l'entité
- * est donc immuable et les colonnes du worker ne sont jamais écrites par l'API.
+ * est donc immuable, et l'API n'écrit des colonnes du worker que l'en-tête corrigé par le musicien
+ * ({@code result.metadata}), en remettant la partie en file.
  */
 @Entity
 @Immutable
@@ -183,6 +186,11 @@ public class ProcessingJob extends AssignedIdEntity {
 
     public boolean isTrial() {
         return submittedBy == null;
+    }
+
+    /** Dépôt de ce membre, ou de n'importe quel membre pour un administrateur. */
+    public boolean isVisibleTo(MemberIdentity member) {
+        return !isTrial() && (member.role() == Role.ADMIN || member.id().equals(submittedBy));
     }
 
     public Instant getCreatedAt() {

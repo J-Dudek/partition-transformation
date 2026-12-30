@@ -54,6 +54,29 @@ class Margins:
 
 
 @dataclass(frozen=True)
+class MusicSpacing:
+    """Espacement de la musique, du plus aéré au plus serré selon les valeurs."""
+
+    system: int
+    """Espace minimal entre deux lignes, en demi-interlignes."""
+    linear: float
+    """Espace entre les notes, quelle que soit leur durée."""
+    non_linear: float
+    """Espace supplémentaire accordé aux notes longues."""
+
+    def verovio_options(self) -> dict[str, int | float]:
+        return {
+            "spacingSystem": self.system,
+            "spacingLinear": self.linear,
+            "spacingNonLinear": self.non_linear,
+        }
+
+
+DEFAULT_SPACING = MusicSpacing(system=4, linear=0.25, non_linear=0.6)
+"""Espacement ordinaire : les valeurs par défaut de Verovio."""
+
+
+@dataclass(frozen=True)
 class PipelineConfig:
     # Page et gravure
     page: PageFormat = A5
@@ -66,14 +89,31 @@ class PipelineConfig:
     # Réglages de mise en page laissés au musicien (« Ajuster la mise en page »)
     manual_min_staff_height_mm: float = 5.0
     manual_max_staff_height_mm: float = 9.6  # `unit` 12, le maximum de Verovio
-    default_system_spacing: int = 4  # demi-interlignes entre deux lignes, défaut de Verovio
+    default_system_spacing: int = DEFAULT_SPACING.system
     max_system_spacing: int = 24
     max_measures_per_system: int = 12
+
+    # Réglage « Tout sur une seule page »
+    single_page_min_staff_height_mm: float = 3.6  # `unit` 4,5, le minimum de Verovio
+    single_page_size_tolerance: float = 0.03
+    """Part de la taille de la musique qu'on cède pour un espacement plus aéré."""
+    single_page_spacings: tuple[MusicSpacing, ...] = (
+        DEFAULT_SPACING,
+        MusicSpacing(system=2, linear=0.25, non_linear=0.6),
+        MusicSpacing(system=2, linear=0.2, non_linear=0.55),
+        MusicSpacing(system=1, linear=0.2, non_linear=0.55),
+        MusicSpacing(system=1, linear=0.15, non_linear=0.5),
+        MusicSpacing(system=0, linear=0.1, non_linear=0.5),
+    )
+    """Espacements essayés, du plus aéré au plus serré."""
 
     # Entrée
     raster_dpi: int = 300
     max_pages: int = 20
     max_image_pixels: int = 80_000_000
+    max_musicxml_bytes: int = 50_000_000
+    """Taille d'un MusicXML compressé (.mxl) une fois décompressé : une partie en fait moins d'un
+    million, une archive piégée épuiserait la mémoire du worker."""
 
     # Parties imprimées l'une sous l'autre sur une même page (deux A5 sur un A4) : la page est
     # coupée entre deux portées bien plus éloignées que les autres (en-tête de la partie suivante)
@@ -129,6 +169,7 @@ class PipelineConfig:
             ),
             "résolution d'au moins 150 dpi": self.raster_dpi >= 150,
             "au moins une page acceptée": self.max_pages >= 1,
+            "taille de MusicXML positive": self.max_musicxml_bytes > 0,
             "interlignes Audiveris ordonnés": (
                 0
                 < self.omr_min_interline_px
@@ -156,6 +197,9 @@ class PipelineConfig:
             "espacement par défaut entre 0 et le maximum": (
                 0 <= self.default_system_spacing <= self.max_system_spacing
             ),
+            "portée minimale sur une seule page positive": self.single_page_min_staff_height_mm > 0,
+            "tolérance de taille entre 0 et 1": 0 <= self.single_page_size_tolerance < 1,
+            "au moins un espacement pour une seule page": len(self.single_page_spacings) >= 1,
             "au moins une mesure par ligne": self.max_measures_per_system >= 1,
             "zone de musique non vide dans les deux sens": all(
                 min(self._music_size_mm(self.page.oriented(orientation))) > 0

@@ -2,7 +2,10 @@ package fr.byj6n.partitions.job;
 
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
+import fr.byj6n.partitions.instrument.Instrument;
+import fr.byj6n.partitions.storage.PartHeader;
 import java.util.List;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -32,7 +35,10 @@ public record JobResult(
     public record Engraving(
             int pageCount, double staffHeightMm, @Nullable LayoutSettings layout) {}
 
-    /** @param partLabel libellé imprimé dans l'en-tête, par exemple « Trompette Sib 2 » */
+    /**
+     * @param partName nom de la partie lu sur la partition
+     * @param partLabel libellé imprimé dans l'en-tête, par exemple « Trompette Sib 2 »
+     */
     public record Metadata(
             String title,
             @Nullable String composer,
@@ -40,7 +46,29 @@ public record JobResult(
             @Nullable String partName,
             @Nullable String instrument,
             @Nullable Integer pupitre,
-            String partLabel) {}
+            String partLabel) {
+
+        /** Libellé d'une partie dont ni l'instrument ni le nom ne sont connus. */
+        private static final String DEFAULT_LABEL = "Partie";
+
+        /** En-tête corrigé par le musicien. */
+        Metadata corrected(
+                String title,
+                @Nullable String composer,
+                @Nullable String arranger,
+                @Nullable Instrument instrument,
+                @Nullable Integer pupitre) {
+            String label = instrument == null
+                    ? Objects.requireNonNullElse(partName, DEFAULT_LABEL)
+                    : instrument.label(pupitre);
+            return new Metadata(
+                    title, composer, arranger, partName, instrument == null ? null : instrument.key(), pupitre, label);
+        }
+
+        public PartHeader header() {
+            return new PartHeader(title, composer, arranger, partLabel);
+        }
+    }
 
     /**
      * Cadre d'une mesure sur l'original, en fractions de la largeur et de la hauteur de sa page.

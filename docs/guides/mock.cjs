@@ -14,15 +14,24 @@ const engraving = {
   staffHeightMm: { default: null, ...rules.staff_height_mm },
   systemSpacing: rules.system_spacing,
   measuresPerSystem: { default: null, ...rules.measures_per_system },
+  singlePage: {
+    staffHeightMm: { default: null, ...rules.single_page.staff_height_mm },
+    precisionMm: rules.single_page.precision_mm,
+    sizeTolerance: rules.single_page.size_tolerance,
+    spacings: rules.single_page.spacings,
+  },
   staffMmPerUnit: rules.staff_mm_per_unit,
   verovio: rules.verovio,
 };
 
 const member = (id, name, email, role, lastLoginAt, active = true) => ({
-  id, displayName: name, email: `${email}@exemple.test`, role, active, lastLoginAt,
+  id, displayName: name, email: `${email}@exemple.test`, role, active, lastLoginAt, instrument: null, pupitre: null,
 });
 const CAMILLE = member('m-camille', 'Camille – direction', 'camille', 'ADMIN', '2026-12-14T08:10:00Z');
-const LEA = member('m-lea', 'Léa – clarinette', 'lea', 'MUSICIAN', '2026-12-13T19:42:00Z');
+const LEA = {
+  ...member('m-lea', 'Léa – clarinette', 'lea', 'MUSICIAN', '2026-12-13T19:42:00Z'),
+  instrument: 'clarinette-sib', pupitre: 1,
+};
 const MEMBERS = [
   CAMILLE,
   member('m-chloe', 'Chloé – saxophone alto', 'chloe', 'MUSICIAN', '2026-12-11T21:05:00Z'),
@@ -37,7 +46,7 @@ const INVITATIONS = [
   { id: 'i-paul', email: 'paul@exemple.test', role: 'MUSICIAN', createdAt: '2026-12-12T18:00:00Z', expiresAt: '2026-12-19T18:00:00Z' },
 ];
 
-const AUTO = { staffHeightMm: null, systemSpacing: null, measuresPerSystem: null };
+const AUTO = { staffHeightMm: null, systemSpacing: null, measuresPerSystem: null, singlePage: false };
 const lu = json(`${D}/lu.json`);
 const juste = json(`${D}/original.json`);
 const measures = json(`${D}/measures.json`);
@@ -136,6 +145,7 @@ const PIECES = [
 const part = (id, label, instrument, pupitre) => ({
   id, pieceId: 'p-saints', label, instrument, pupitre, pageCounts: { portrait: 1, landscape: 1 },
   createdAt: '2026-12-13T20:10:00Z',
+  jobId: id === 'part-tp1' ? 'file-tp1' : null,
 });
 const SAINTS = {
   id: 'p-saints', title: TITLE, composer: 'Traditionnel', arranger: null,
@@ -155,6 +165,18 @@ const TRIAL = (() => {
   const { id, partId, owner, submitterName, notifyByEmail, fileParts: parts, ...state } = JOBS.find((j) => j.id === 'saints-cl1');
   return { ...state, expiresAt: '2026-12-15T09:13:10Z', fileParts: parts.map(({ number, label }) => ({ number, label })) };
 })();
+
+const PROGRAMME = {
+  id: 'prog-fete', name: 'Fête de la musique', date: '2027-06-21', editable: true, authorName: 'Léa – clarinette',
+  pieces: ['p-saints', 'p-riverside', 'p-radetzky', 'p-swing'].map((id) => {
+    const { partCount, ...piece } = PIECES.find((p) => p.id === id);
+    return { ...piece, part: id === 'p-radetzky' ? null : { ...SAINTS.parts[0], id: `cl1-${id}`, pieceId: id } };
+  }),
+};
+const PROGRAMMES = [
+  { id: 'prog-fete', name: PROGRAMME.name, date: PROGRAMME.date, pieceCount: PROGRAMME.pieces.length },
+  { id: 'prog-carnaval', name: 'Carnaval', date: '2027-02-07', pieceCount: 6 },
+];
 
 /** Répond aux appels de l'interface ; `session.who` : membre connecté, ou null. */
 function install(page, session) {
@@ -181,6 +203,7 @@ function install(page, session) {
       return send(TRIAL);
     }
     if (!who) return send({ detail: 'Connectez-vous.' }, 401);
+    if (path === '/api/me/instrument') return send({ ...who, ...JSON.parse(req.postData()) });
     if (path === '/api/members') return send(MEMBERS);
     if (path.startsWith('/api/members/') && method === 'DELETE') return req.respond({ status: 204 });
     if ((match = path.match(/^\/api\/members\/(.+)$/))) return send({ ...MEMBERS.find((m) => m.id === match[1]), ...JSON.parse(req.postData() || '{}') });
@@ -196,6 +219,9 @@ function install(page, session) {
       return send(PIECES.filter((p) => `${p.title} ${p.composer}`.toLowerCase().includes(q)));
     }
     if (path.startsWith('/api/pieces/')) return send(SAINTS);
+    if (path === '/api/programmes') return send(method === 'POST' ? PROGRAMME : PROGRAMMES);
+    if (/^\/api\/programmes\/[^/]+\/pdf$/.test(path)) return file(`original-${url.searchParams.get('orientation')}.pdf`, 'application/pdf');
+    if (path.startsWith('/api/programmes/')) return send(PROGRAMME);
     if ((match = path.match(/^\/api\/parts\/[^/]+\/(musicxml|pdf)$/))) {
       return match[1] === 'musicxml'
         ? file('partie-original.musicxml', 'application/xml')

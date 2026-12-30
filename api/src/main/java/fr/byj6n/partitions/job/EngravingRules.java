@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.text.NumberFormat;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -17,6 +18,7 @@ import org.springframework.core.io.ClassPathResource;
  * dans {@code contracts/engraving.json} : l'API refuse une demande hors bornes, l'interface
  * prévisualise la gravure avec les mêmes options que le worker.
  *
+ * @param singlePage recherche de la gravure la plus lisible sur une seule page
  * @param staffMmPerUnit hauteur de portée en mm pour une unité de taille de Verovio (option {@code unit})
  * @param verovio options de Verovio par sens de page ({@code portrait}, {@code landscape})
  */
@@ -24,6 +26,7 @@ public record EngravingRules(
         Bounds staffHeightMm,
         Bounds systemSpacing,
         Bounds measuresPerSystem,
+        SinglePage singlePage,
         double staffMmPerUnit,
         Map<String, Map<String, Object>> verovio) {
 
@@ -45,6 +48,14 @@ public record EngravingRules(
             return NumberFormat.getNumberInstance(Locale.FRANCE).format(value);
         }
     }
+
+    /**
+     * @param precisionMm précision de la recherche de la taille
+     * @param sizeTolerance part de la taille cédée pour un espacement plus aéré
+     * @param spacings options de Verovio de chaque espacement essayé, du plus aéré au plus serré
+     */
+    public record SinglePage(
+            Bounds staffHeightMm, double precisionMm, double sizeTolerance, List<Map<String, Object>> spacings) {}
 
     static EngravingRules load(WorkerJson json) {
         try {

@@ -1,5 +1,5 @@
 import { engravingRules } from '../../testing/fixtures';
-import { engravingSource, verovioOptions } from './engraving';
+import { engravingSource, fitSinglePage, verovioOptions } from './engraving';
 
 /** Partie de `measures` mesures ; `print` : attributs du `<print>` de chaque mesure qui en a un. */
 function score(measures: number, print: Record<number, string> = {}, parts = ['P1']): string {
@@ -79,6 +79,7 @@ describe('verovioOptions', () => {
       staffHeightMm: 7.2,
       systemSpacing: 10,
       measuresPerSystem: 4,
+      singlePage: false,
     });
     expect(options).toMatchObject({ pageWidth: 2100, pageHeight: 1480, pageMarginTop: 180 });
     expect(options['unit']).toBeCloseTo(9);
@@ -91,8 +92,42 @@ describe('verovioOptions', () => {
       staffHeightMm: 6,
       systemSpacing: null,
       measuresPerSystem: null,
+      singlePage: false,
     });
     expect(options['breaks']).toBe('auto');
     expect(options['spacingSystem']).toBe(4);
+  });
+});
+
+describe('fitSinglePage', () => {
+  const rules = engravingRules();
+
+  /** Moteur simulé : plus grande taille sur une page, selon l'espacement des lignes chargé. */
+  function engine(largest: Record<number, number>) {
+    return (_source: string, options: Record<string, unknown>) => (unit: number) =>
+      unit < (largest[options['spacingSystem'] as number] ?? 0) ? 1 : 2;
+  }
+
+  it('serre la musique quand elle y gagne en taille', () => {
+    const fit = fitSinglePage(rules, 'portrait', '', engine({ 4: 6, 2: 7, 0: 8 }))!;
+    expect(fit.options).toMatchObject({ pageWidth: 1480, spacingSystem: 0, spacingLinear: 0.1 });
+    expect(fit.options['unit']).toBeCloseTo(8, 0);
+    expect(fit.options['unit']).toBeLessThan(8);
+    expect(fit.staffHeightMm).toBeCloseTo((fit.options['unit'] as number) * 0.8);
+  });
+
+  it('retient l’espacement le plus aéré à taille presque égale', () => {
+    const fit = fitSinglePage(rules, 'landscape', '', engine({ 4: 6, 2: 7.95, 0: 8 }))!;
+    expect(fit.options).toMatchObject({ pageWidth: 2100, spacingSystem: 2 });
+  });
+
+  it('garde l’espacement ordinaire et la taille maximale d’une partie courte', () => {
+    const fit = fitSinglePage(rules, 'portrait', '', engine({ 4: 20, 2: 20, 0: 20 }))!;
+    expect(fit.options['spacingSystem']).toBe(4);
+    expect(fit.staffHeightMm).toBeCloseTo(9);
+  });
+
+  it('renonce quand la partie est trop longue', () => {
+    expect(fitSinglePage(rules, 'portrait', '', engine({}))).toBeNull();
   });
 });

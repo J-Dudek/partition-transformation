@@ -134,7 +134,12 @@ describe('JobsService', () => {
 
   it('demande une regravure avec les réglages des deux sens', async () => {
     const settings = {
-      portrait: { staffHeightMm: 7.2, systemSpacing: null, measuresPerSystem: 4 },
+      portrait: {
+        staffHeightMm: 7.2,
+        systemSpacing: null,
+        measuresPerSystem: 4,
+        singlePage: false,
+      },
       landscape: AUTOMATIC_LAYOUT,
     };
     const pending = service.engrave('job-1', settings);
@@ -142,6 +147,22 @@ describe('JobsService', () => {
     expect(request.request.method).toBe('POST');
     expect(request.request.body).toEqual(settings);
     request.flush(job({ status: 'PENDING', reengraving: true }));
+    expect((await pending).reengraving).toBe(true);
+  });
+
+  it('envoie l’en-tête corrigé de la partie', async () => {
+    const header = {
+      title: 'Marche',
+      composer: null,
+      arranger: null,
+      instrument: 'cor-fa',
+      pupitre: 1,
+    };
+    const pending = service.correctHeader('job-1', header);
+    const request = http.expectOne('/api/jobs/job-1/header');
+    expect(request.request.method).toBe('PUT');
+    expect(request.request.body).toEqual(header);
+    request.flush(job({ status: 'PENDING', reengraving: true, kind: 'ENGRAVE' }));
     expect((await pending).reengraving).toBe(true);
   });
 
