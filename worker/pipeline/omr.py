@@ -105,6 +105,9 @@ def recognize(
     output.mkdir(parents=True, exist_ok=True)
     _write_tiff(pages, source)
 
+    # Les pages sont lues une à une : la lecture en parallèle d'Audiveris 5.11
+    # (`-constant org.audiveris.omr.sheet.Book.processAllStubsInParallel=true`, −21 % sur deux
+    # cœurs) échoue par moments sur une erreur de concurrence (NullPointerException).
     args = [
         *config.audiveris_command,
         "-batch",

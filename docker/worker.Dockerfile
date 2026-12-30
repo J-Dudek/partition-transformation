@@ -72,6 +72,25 @@ COPY worker/jobs ./jobs
 RUN uv sync --frozen --no-dev \
  && python -c "import cairosvg, cv2, music21, psycopg, pymupdf, verovio"
 
+# Cache de démarrage de la JVM d'Audiveris (cache AOT de Java 25) : un traitement d'entraînement
+# (`jobs/audiveris_cache.py`) enregistre les classes chargées et liées, que chaque lancement
+# reprend ensuite : environ 1 s de moins par traitement sur deux cœurs (photo d'une page :
+# 8,8 s → 7,6 s). Pendant l'entraînement :
+# - HOME jetable et pas de fichier de suivi de la JVM (`UsePerfData`) : rien ne reste dans
+#   l'image hors du cache ;
+# - mémoire fixée, car au-delà de 32 Go (machine de construction) la JVM changerait de
+#   représentation des pointeurs et le cache serait refusé dans le conteneur.
+# `AOTMode=on` fait échouer la construction si le cache est inutilisable.
+ARG AUDIVERIS_AOT_CACHE=/opt/audiveris/lib/audiveris.aot
+RUN home="$(mktemp -d)" \
+ && HOME="$home" JAVA_TOOL_OPTIONS="-Xmx2g -XX:-UsePerfData -XX:AOTCacheOutput=${AUDIVERIS_AOT_CACHE}" \
+      python -m jobs.audiveris_cache \
+ && printf 'java-options=-XX:AOTCache=%s\n' "${AUDIVERIS_AOT_CACHE}" \
+      >> /opt/audiveris/lib/app/Audiveris.cfg \
+ && HOME="$home" JAVA_TOOL_OPTIONS="-XX:-UsePerfData -XX:AOTMode=on" \
+      audiveris -batch -help > /dev/null \
+ && rm -rf "$home"
+
 # Tout UID doit convenir (`user: "1026:100"` sur un NAS Synology) : HOME est donc un
 # dossier temporaire, où Audiveris range sa configuration.
 RUN useradd --no-create-home --uid 10001 worker
